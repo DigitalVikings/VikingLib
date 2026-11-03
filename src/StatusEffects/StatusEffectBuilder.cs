@@ -245,6 +245,15 @@ namespace VikingLib.StatusEffects
         }
 
         /// <summary>
+        /// Configures the slice stacking and refresh policy for multi-slice status effects.
+        /// </summary>
+        public StatusEffectBuilder WithSliceRefreshModel(Configuration.BleedRefreshModel model)
+        {
+            _def.SliceRefreshModel = model;
+            return this;
+        }
+
+        /// <summary>
         /// Adds a Tier 2 (Additive Percentage) modifier scaled by the aggregated multi-slice value: scale * aggregate.
         /// </summary>
         public StatusEffectBuilder WithSliceIncreased(

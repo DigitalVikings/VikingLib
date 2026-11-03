@@ -18,6 +18,9 @@ namespace VikingLib.Patches
         private static readonly AccessTools.FieldRef<GuiBar, float> s_valueRef =
             AccessTools.FieldRefAccess<GuiBar, float>("m_value");
 
+        // Bruised crimson tone while regeneration is suppressed under combat cooldown
+        private static readonly Color s_woundedHealthColor = new Color(0.55f, 0.15f, 0.15f, 1f);
+
         [HarmonyPatch(typeof(Hud), "Awake")]
         [HarmonyPostfix]
         public static void PostfixHudAwake(Hud __instance)
@@ -38,10 +41,25 @@ namespace VikingLib.Patches
                 {
                     __instance.m_healthBarSlow.m_smoothFill = true;
                 }
+                __instance.m_healthBarFast?.ResetColor();
                 return;
             }
 
             ApplySettings(__instance);
+
+            // Health bar color tinting: shift to bruised wine-crimson while under combat delay
+            if (__instance.m_healthBarFast != null)
+            {
+                float remainingDelay = PlayerStatsPatch.GetRemainingRegenDelay(player);
+                if (remainingDelay > 0.05f)
+                {
+                    __instance.m_healthBarFast.SetColor(s_woundedHealthColor);
+                }
+                else
+                {
+                    __instance.m_healthBarFast.ResetColor();
+                }
+            }
 
             // When health is static or increasing, clear any lingering delayTimer to keep the red bar advancing
             if (__instance.m_healthBarSlow != null && player.GetHealth() >= s_valueRef(__instance.m_healthBarSlow))

@@ -62,6 +62,7 @@ namespace VikingLib.StatusEffects
         // Multi-Slice Configuration
         public SliceAggregationMode SliceAggregation { get; set; } = SliceAggregationMode.None;
         public bool IsMultiSlice => SliceAggregation != SliceAggregationMode.None;
+        public Configuration.BleedRefreshModel? SliceRefreshModel { get; set; }
         public int MaxSlices { get; set; } = 0; // 0 = uncapped
         public float DefaultSliceValue { get; set; } = 1.0f;
         public float DefaultSliceDuration { get; set; } = 0f;

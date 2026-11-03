@@ -345,31 +345,41 @@ namespace VikingLib.Combat
             }
 
             // Align base physical damage types with the physical distribution of the incoming hit
-            // (e.g. creature damage overrides or weapon damage conversions that mapped physical damage)
+            // (e.g. creature damage overrides or weapon damage conversions that mapped physical damage).
+            // Guard: Only align if the weapon profile/step didn't explicitly lock or retain zero base blunt.
+            // If the incoming hit has blunt from external sources or fallbacks, do not let that mutate pure slash/pierce weapons into blunt.
             if (trace.WeaponBaseDamage != null)
             {
                 var baseDmg = trace.WeaponBaseDamage.Value;
                 float hitPhys = hit.m_damage.m_blunt + hit.m_damage.m_slash + hit.m_damage.m_pierce;
                 float basePhys = baseDmg.m_blunt + baseDmg.m_slash + baseDmg.m_pierce;
 
+                // Only align if the base physical distribution originally contained the types or if stepMods explicitly overrides it
                 if (hitPhys > 0.001f && basePhys > 0.001f)
                 {
-                    float hitBluntRatio = hit.m_damage.m_blunt / hitPhys;
-                    float hitSlashRatio = hit.m_damage.m_slash / hitPhys;
-                    float hitPierceRatio = hit.m_damage.m_pierce / hitPhys;
+                    bool isStepOverridingDamageType = stepMods?.OverrideDamageType.HasValue == true;
+                    // If base weapon had 0 blunt and no explicit override to blunt exists, don't convert to blunt
+                    bool allowBlunt = baseDmg.m_blunt > 0.001f || (isStepOverridingDamageType && stepMods != null && stepMods.OverrideDamageType!.Value == DamageType.Blunt);
 
-                    float baseBluntRatio = baseDmg.m_blunt / basePhys;
-                    float baseSlashRatio = baseDmg.m_slash / basePhys;
-                    float basePierceRatio = baseDmg.m_pierce / basePhys;
-
-                    if (Mathf.Abs(hitBluntRatio - baseBluntRatio) > 0.01f ||
-                        Mathf.Abs(hitSlashRatio - baseSlashRatio) > 0.01f ||
-                        Mathf.Abs(hitPierceRatio - basePierceRatio) > 0.01f)
+                    if (allowBlunt || hit.m_damage.m_blunt <= 0.001f)
                     {
-                        baseDmg.m_blunt = basePhys * hitBluntRatio;
-                        baseDmg.m_slash = basePhys * hitSlashRatio;
-                        baseDmg.m_pierce = basePhys * hitPierceRatio;
-                        trace.WeaponBaseDamage = baseDmg;
+                        float hitBluntRatio = hit.m_damage.m_blunt / hitPhys;
+                        float hitSlashRatio = hit.m_damage.m_slash / hitPhys;
+                        float hitPierceRatio = hit.m_damage.m_pierce / hitPhys;
+
+                        float baseBluntRatio = baseDmg.m_blunt / basePhys;
+                        float baseSlashRatio = baseDmg.m_slash / basePhys;
+                        float basePierceRatio = baseDmg.m_pierce / basePhys;
+
+                        if (Mathf.Abs(hitBluntRatio - baseBluntRatio) > 0.01f ||
+                            Mathf.Abs(hitSlashRatio - baseSlashRatio) > 0.01f ||
+                            Mathf.Abs(hitPierceRatio - basePierceRatio) > 0.01f)
+                        {
+                            baseDmg.m_blunt = basePhys * hitBluntRatio;
+                            baseDmg.m_slash = basePhys * hitSlashRatio;
+                            baseDmg.m_pierce = basePhys * hitPierceRatio;
+                            trace.WeaponBaseDamage = baseDmg;
+                        }
                     }
                 }
             }

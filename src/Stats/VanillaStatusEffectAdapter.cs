@@ -83,41 +83,45 @@ namespace VikingLib.Stats
                 }
 
                 // 4. Activity Stamina Efficiency Modifiers
-                // In vanilla, negative modifiers represent discounts (-0.20 = 20% discount).
-                // In VikingLib's Asymptotic Efficiency engine, discounts map to positive efficiency additions.
+                // In vanilla, negative modifiers represent percentage discounts (-0.60 = 60% discount).
+                // In VikingLib's Asymptotic Efficiency engine, a percentage discount maps to a Tier 3 Compounding Multiplier:
+                // Multiplier = 1 / (1 + modifier).
+                // E.g., -60% (-0.60) -> 1 / (1 - 0.60) = 2.50x efficiency multiplier.
+                // Effective Cost = Cost / 2.50 = Cost * 0.40 (exact 60% reduction).
+                // If modifier is positive (a penalty / cost increase), it also maps cleanly: +50% (+0.50) -> 1 / 1.50 = 0.667x.
                 if (Mathf.Abs(se.m_runStaminaDrainModifier) > 0.0001f)
                 {
-                    float eff = -se.m_runStaminaDrainModifier;
+                    float mult = 1f / Mathf.Max(0.01f, 1f + se.m_runStaminaDrainModifier);
                     CharacterStatManager.AddModifier(character,
-                        StatModifier.Increased(CharacterStatType.SprintEfficiency, eff, seName, null, StatusEffectOwnerKey));
+                        StatModifier.Multiplier(CharacterStatType.SprintEfficiency, mult, seName, null, StatusEffectOwnerKey));
                 }
 
                 if (Mathf.Abs(se.m_jumpStaminaUseModifier) > 0.0001f)
                 {
-                    float eff = -se.m_jumpStaminaUseModifier;
+                    float mult = 1f / Mathf.Max(0.01f, 1f + se.m_jumpStaminaUseModifier);
                     CharacterStatManager.AddModifier(character,
-                        StatModifier.Increased(CharacterStatType.JumpEfficiency, eff, seName, null, StatusEffectOwnerKey));
+                        StatModifier.Multiplier(CharacterStatType.JumpEfficiency, mult, seName, null, StatusEffectOwnerKey));
                 }
 
                 if (Mathf.Abs(se.m_dodgeStaminaUseModifier) > 0.0001f)
                 {
-                    float eff = -se.m_dodgeStaminaUseModifier;
+                    float mult = 1f / Mathf.Max(0.01f, 1f + se.m_dodgeStaminaUseModifier);
                     CharacterStatManager.AddModifier(character,
-                        StatModifier.Increased(CharacterStatType.DodgeEfficiency, eff, seName, null, StatusEffectOwnerKey));
+                        StatModifier.Multiplier(CharacterStatType.DodgeEfficiency, mult, seName, null, StatusEffectOwnerKey));
                 }
 
                 if (Mathf.Abs(se.m_attackStaminaUseModifier) > 0.0001f)
                 {
-                    float eff = -se.m_attackStaminaUseModifier;
+                    float mult = 1f / Mathf.Max(0.01f, 1f + se.m_attackStaminaUseModifier);
                     CharacterStatManager.AddModifier(character,
-                        StatModifier.Increased(CharacterStatType.AttackStaminaEfficiency, eff, seName, null, StatusEffectOwnerKey));
+                        StatModifier.Multiplier(CharacterStatType.AttackStaminaEfficiency, mult, seName, null, StatusEffectOwnerKey));
                 }
 
                 if (Mathf.Abs(se.m_blockStaminaUseModifier) > 0.0001f)
                 {
-                    float eff = -se.m_blockStaminaUseModifier;
+                    float mult = 1f / Mathf.Max(0.01f, 1f + se.m_blockStaminaUseModifier);
                     CharacterStatManager.AddModifier(character,
-                        StatModifier.Increased(CharacterStatType.BlockStaminaEfficiency, eff, seName, null, StatusEffectOwnerKey));
+                        StatModifier.Multiplier(CharacterStatType.BlockStaminaEfficiency, mult, seName, null, StatusEffectOwnerKey));
                 }
 
                 // Flat block stamina modification: map -discount to efficiency
@@ -130,16 +134,16 @@ namespace VikingLib.Stats
 
                 if (Mathf.Abs(se.m_sneakStaminaUseModifier) > 0.0001f)
                 {
-                    float eff = -se.m_sneakStaminaUseModifier;
+                    float mult = 1f / Mathf.Max(0.01f, 1f + se.m_sneakStaminaUseModifier);
                     CharacterStatManager.AddModifier(character,
-                        StatModifier.Increased(CharacterStatType.SneakEfficiency, eff, seName, null, StatusEffectOwnerKey));
+                        StatModifier.Multiplier(CharacterStatType.SneakEfficiency, mult, seName, null, StatusEffectOwnerKey));
                 }
 
                 if (Mathf.Abs(se.m_swimStaminaUseModifier) > 0.0001f)
                 {
-                    float eff = -se.m_swimStaminaUseModifier;
+                    float mult = 1f / Mathf.Max(0.01f, 1f + se.m_swimStaminaUseModifier);
                     CharacterStatManager.AddModifier(character,
-                        StatModifier.Increased(CharacterStatType.SwimEfficiency, eff, seName, null, StatusEffectOwnerKey));
+                        StatModifier.Multiplier(CharacterStatType.SwimEfficiency, mult, seName, null, StatusEffectOwnerKey));
                 }
             }
         }

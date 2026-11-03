@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using UnityEngine;
 using VikingLib.Combat;
+using VikingLib.Configuration;
 using VikingLib.Stats;
 
 namespace VikingLib.StatusEffects
@@ -248,7 +249,20 @@ namespace VikingLib.StatusEffects
         }
 
         /// <summary>
+        /// Restores state (stacks, charges, shield capacity, elapsed time) after loading from persistent storage.
+        /// </summary>
+        public void RestoreState(int stacks, int charges, float shieldCapacity, float time)
+        {
+            CurrentStacks = Mathf.Clamp(stacks, 1, Definition.MaxStacks);
+            CurrentCharges = charges;
+            CurrentShieldCapacity = shieldCapacity;
+            m_time = time;
+            ReapplyModifiers();
+        }
+
+        /// <summary>
         /// Adds an independent slice to this status effect instance with its own duration, value, and tick timer.
+        /// Supports SeverityGatedRefresh and Bleed DPS bounds for bleed effects.
         /// </summary>
         public StatusEffectSlice AddSlice(float value, float duration = -1f, Character? source = null, object? customData = null)
         {
@@ -259,18 +273,94 @@ namespace VikingLib.StatusEffects
                 duration = def.DefaultSliceDuration > 0f ? def.DefaultSliceDuration : def.BaseDuration;
             }
 
-            if (def.MaxSlices > 0 && slices.Count >= def.MaxSlices)
+            bool isBleed = string.Equals(def.Name, CanonicalStatusEffects.BleedId, StringComparison.OrdinalIgnoreCase);
+            var refreshModel = def.SliceRefreshModel ?? (isBleed ? ModConfig.BleedRefreshMode.Value : Configuration.BleedRefreshModel.Independent);
+
+            // Severity-gated refresh: incoming slice refreshes duration and remaining value of active slices whose DPS <= incoming slice.
+            if (refreshModel == Configuration.BleedRefreshModel.SeverityGatedRefresh && duration > 0.0001f)
             {
-                slices.RemoveAt(0);
+                float incomingDps = value / duration;
+                for (int i = 0; i < slices.Count; i++)
+                {
+                    var s = slices[i];
+                    float existingDps = s.TotalDuration > 0.0001f ? (s.InitialValue / s.TotalDuration) : 0f;
+                    if (existingDps <= incomingDps + 0.0001f)
+                    {
+                        s.DurationRemaining = s.TotalDuration;
+                        s.Value = s.InitialValue;
+                        s.TimeUntilNextTick = Mathf.Min(s.TimeUntilNextTick, s.TickInterval);
+                    }
+                }
+            }
+
+            // Bleed DPS headroom clamping: Effective Max DPS = max(BleedMaxDpsAbsolute, target.MaxHP * BleedMaxDpsMaxHealthRatio)
+            if (isBleed && duration > 0.0001f)
+            {
+                float effectiveMaxDps = GetEffectiveMaxBleedDps(m_character);
+                if (effectiveMaxDps < float.MaxValue)
+                {
+                    float currentTotalDps = 0f;
+                    for (int i = 0; i < slices.Count; i++)
+                    {
+                        var s = slices[i];
+                        if (s.Value > 0.001f && s.TotalDuration > 0.0001f)
+                        {
+                            currentTotalDps += s.InitialValue / s.TotalDuration;
+                        }
+                    }
+
+                    float headroomDps = Mathf.Max(0f, effectiveMaxDps - currentTotalDps);
+                    float incomingDps = value / duration;
+                    if (incomingDps > headroomDps)
+                    {
+                        incomingDps = headroomDps;
+                        value = incomingDps * duration;
+                    }
+                }
             }
 
             float tickInterval = def.SliceTickInterval;
             var slice = new StatusEffectSlice(value, duration, tickInterval, source, customData);
-            slices.Add(slice);
 
+            if (value > 0.001f || slices.Count == 0)
+            {
+                if (def.MaxSlices > 0 && slices.Count >= def.MaxSlices)
+                {
+                    slices.RemoveAt(0);
+                }
+                slices.Add(slice);
+            }
+
+            m_time = 0f;
             RecalculateSliceAggregation();
             ReapplyModifiers();
             return slice;
+        }
+
+        /// <summary>
+        /// Calculates the effective maximum Bleed DPS a character can suffer, evaluated as
+        /// max(BleedMaxDpsAbsolute, target.GetMaxHealth() * BleedMaxDpsMaxHealthRatio) when both bounds are active.
+        /// If either bound is &lt;= 0, that bound is disabled and the other bound applies. If both are disabled, returns float.MaxValue.
+        /// </summary>
+        public static float GetEffectiveMaxBleedDps(Character? target)
+        {
+            float maxAbs = ModConfig.BleedMaxDpsAbsolute != null ? ModConfig.BleedMaxDpsAbsolute.Value : 100.0f;
+            float ratio = ModConfig.BleedMaxDpsMaxHealthRatio != null ? ModConfig.BleedMaxDpsMaxHealthRatio.Value : 0.05f;
+
+            float maxFromRatio = -1f;
+            if (ratio > 0f && target != null)
+            {
+                maxFromRatio = target.GetMaxHealth() * ratio;
+            }
+
+            if (maxAbs > 0f && maxFromRatio > 0f)
+            {
+                return Mathf.Max(maxAbs, maxFromRatio);
+            }
+            if (maxAbs > 0f) return maxAbs;
+            if (maxFromRatio > 0f) return maxFromRatio;
+
+            return float.MaxValue;
         }
 
         private void RecalculateSliceAggregation()
@@ -375,6 +465,22 @@ namespace VikingLib.StatusEffects
         private void ApplySlicePeriodicTick(StatusEffectSlice slice, float tickDamage)
         {
             if (m_character == null || m_character.IsDead()) return;
+
+            bool isBleed = string.Equals(Definition.Name, CanonicalStatusEffects.BleedId, StringComparison.OrdinalIgnoreCase);
+            if (isBleed)
+            {
+                float maxDps = GetEffectiveMaxBleedDps(m_character);
+                if (maxDps < float.MaxValue && slice.TickInterval > 0f)
+                {
+                    float maxTickDamage = maxDps * slice.TickInterval;
+                    if (tickDamage > maxTickDamage)
+                    {
+                        tickDamage = maxTickDamage;
+                    }
+                }
+            }
+
+            if (tickDamage <= 0.001f) return;
 
             var hit = new HitData
             {

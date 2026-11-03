@@ -47,6 +47,73 @@ namespace VikingLib.Combat.Attacks
         /// </summary>
         public Dictionary<DamageType, float> TypeMultipliers { get; } = new();
 
+        /// <summary>
+        /// Optional force multiplier override (default null = inherit from native attack).
+        /// </summary>
+        public float? ForceMultiplier { get; set; }
+
+        /// <summary>
+        /// Optional stagger / poise multiplier override (default null = inherit from native attack).
+        /// </summary>
+        public float? StaggerMultiplier { get; set; }
+
+        /// <summary>
+        /// Optional stamina cost override (default null = inherit from native attack).
+        /// </summary>
+        public float? StaminaCost { get; set; }
+
+        /// <summary>
+        /// Optional eitr cost override (default null = inherit from native attack).
+        /// </summary>
+        public float? EitrCost { get; set; }
+
+        /// <summary>
+        /// Optional attack-specific trait or modifier label (e.g. "Stagger damage").
+        /// </summary>
+        public string? TraitLabel { get; set; }
+
+        /// <summary>
+        /// Optional attack-specific trait or modifier value (e.g. "4x").
+        /// </summary>
+        public string? TraitValue { get; set; }
+
+        /// <summary>
+        /// Optional trait or combat mechanic annotation displayed on this attack's tooltip card (e.g. "Stagger damage: 4x").
+        /// Setting this splits on ':' into TraitLabel and TraitValue.
+        /// </summary>
+        public string? TraitDescription
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(TraitLabel) && !string.IsNullOrEmpty(TraitValue))
+                {
+                    return $"{TraitLabel}: {TraitValue}";
+                }
+                return TraitLabel ?? TraitValue;
+            }
+            set
+            {
+                if (string.IsNullOrEmpty(value))
+                {
+                    TraitLabel = null;
+                    TraitValue = null;
+                    return;
+                }
+
+                int colon = value.IndexOf(':');
+                if (colon > 0)
+                {
+                    TraitLabel = value.Substring(0, colon).Trim();
+                    TraitValue = value.Substring(colon + 1).Trim();
+                }
+                else
+                {
+                    TraitLabel = "Trait";
+                    TraitValue = value.Trim();
+                }
+            }
+        }
+
         public AttackStepModifiers(float defaultMultiplier = 1.0f, float cleave = 0.375f)
         {
             DefaultMultiplier = defaultMultiplier;

@@ -44,25 +44,45 @@ namespace VikingLib.Patches
             var weapon = HumanoidAttackHelper.GetWeapon(__instance);
 
             string stepKey;
-            string displayName;
-
             if (isSecondary)
             {
-                stepKey = "secondary";
+                if (__instance.m_attackAnimation == "knife_secondary" && weapon?.m_shared?.m_skillType == Skills.SkillType.Unarmed)
+                {
+                    stepKey = "secondary_pounce";
+                }
+                else
+                {
+                    stepKey = "secondary";
+                }
+            }
+            else
+            {
+                stepKey = $"primary_{chainLevel + 1}";
+            }
+            var profile = WeaponAttackRegistry.GetProfile(weapon);
+            var stepMods = profile.GetStep(stepKey);
+
+            string displayName;
+            if (stepKey == "secondary_pounce")
+            {
+                displayName = "Claw Pounce";
+            }
+            else if (isSecondary)
+            {
                 displayName = "Secondary Attack";
             }
             else
             {
                 int step = chainLevel + 1;
-                stepKey = $"primary_{step}";
+                // Only label as Combo Finisher if the chain has >= 3 levels OR this step actually provides an amplified finisher multiplier (> 1.05x)
                 bool isFinisher = __instance.m_attackChainLevels > 0 && chainLevel == __instance.m_attackChainLevels - 1;
-                displayName = isFinisher
+                bool hasFinisherMultiplier = stepMods.DefaultMultiplier > 1.05f;
+                bool isTrueFinisher = isFinisher && (__instance.m_attackChainLevels >= 3 || hasFinisherMultiplier);
+
+                displayName = isTrueFinisher
                     ? $"Combo Finisher (Hit {step}/{__instance.m_attackChainLevels})"
                     : $"Primary Hit {step}";
             }
-
-            var profile = WeaponAttackRegistry.GetProfile(weapon);
-            var stepMods = profile.GetStep(stepKey);
 
             // Scale base damage directly on HitData at attack origin for this specific attack step
             ApplyAttackStepBaseDamage(ref hitData.m_damage, stepMods);

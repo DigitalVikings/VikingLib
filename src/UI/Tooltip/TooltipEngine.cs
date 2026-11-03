@@ -14,6 +14,13 @@ namespace VikingLib.UI.Tooltip
     /// Extensible engine for generating and customizing weapon tooltips.
     /// Provides a clean, compact Base Tooltip at-a-glance, and an expandable
     /// Tabular Attack Matrix ("Combat Dossier") with common combat properties.
+    /// 
+    /// Color Convention:
+    /// - Yellow (&lt;color=yellow&gt; / #FFD700): Additive Tier 2 bonuses (e.g. +18%, duration, stamina/eitr values).
+    /// - Orange (&lt;color=#EAA858&gt; / &lt;color=orange&gt;): Compounding Tier 3 multipliers (e.g. 4x stagger damage, 2.0x finisher, 1.5x backstab).
+    /// - Green (#1B9B37): Positive upgrade comparison deltas and food duration bonuses.
+    /// - Crimson (#B91C1C): Bleed damage and physical bleed mechanics.
+    /// - Amber (#F59E0B): Stagger damage values and physical stagger buildup.
     /// </summary>
     public static class TooltipEngine
     {
@@ -42,6 +49,31 @@ namespace VikingLib.UI.Tooltip
             if (section == null) return;
             _sections.Add(section);
             _sections.Sort((a, b) => a.Priority.CompareTo(b.Priority));
+        }
+
+        /// <summary>
+        /// Retrieves custom lines contributed by registered downstream line providers.
+        /// </summary>
+        public static List<string> GetCustomLines(ItemTooltipContext context)
+        {
+            var customLines = new List<string>();
+            if (_customLineProviders.Count == 0 || context == null) return customLines;
+
+            for (int i = 0; i < _customLineProviders.Count; i++)
+            {
+                var lines = _customLineProviders[i].Provider(context);
+                if (lines != null)
+                {
+                    foreach (var line in lines)
+                    {
+                        if (!string.IsNullOrWhiteSpace(line))
+                        {
+                            customLines.Add(line);
+                        }
+                    }
+                }
+            }
+            return customLines;
         }
 
         /// <summary>
@@ -111,7 +143,12 @@ namespace VikingLib.UI.Tooltip
             {
                 return ModConfig.IsTooltipToggleActive;
             }
-            return Input.GetKey(ModConfig.TooltipExpandKey.Value);
+            var key = ModConfig.TooltipExpandKey.Value;
+            if (key == KeyCode.LeftShift || key == KeyCode.RightShift)
+            {
+                return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            }
+            return Input.GetKey(key);
         }
 
         /// <summary>
@@ -276,7 +313,7 @@ namespace VikingLib.UI.Tooltip
             return LocalizeSafe(sb.ToString());
         }
 
-        private class AttackCardData
+        internal class AttackCardData
         {
             public string Title = "";
             public string StepKey = "";
@@ -288,19 +325,14 @@ namespace VikingLib.UI.Tooltip
             public float StaggerMultiplier;
             public string? OnHitStatusEffect;
             public float StatusEffectDuration;
+            public string? TraitLabel;
+            public string? TraitValue;
+            public string? TraitDescription;
             public Dictionary<DamageType, (float Min, float Max)> StepRanges = new();
         }
 
-        /// <summary>
-        /// Extended Combat Dossier (Replace Mode): Hides non-combat clutter to save vertical space.
-        /// Displays Common Properties based on the primary_1 baseline at the top.
-        /// Any additional attack profiles are rendered strictly as overrides.
-        /// If there is only one attack profile, the attack matrix is omitted entirely.
-        /// </summary>
-        private static string FormatExtendedCombatDossier(ItemDrop.ItemData item, int qualityLevel, bool crafting, float worldLevel)
+        internal static List<AttackCardData> BuildAttackCards(ItemDrop.ItemData item, int qualityLevel, float worldLevel, Character? attacker)
         {
-            var sb = new StringBuilder();
-            Character? attacker = GetLocalPlayerSafe();
             var profile = WeaponAttackRegistry.GetProfile(item);
             var baseDamages = item.GetDamage(qualityLevel, worldLevel);
 
@@ -362,52 +394,110 @@ namespace VikingLib.UI.Tooltip
                     StaggerMultiplier = stagMult,
                     OnHitStatusEffect = pStep.OnHitStatusEffect,
                     StatusEffectDuration = pStep.StatusEffectDuration,
+                    TraitLabel = pStep.TraitLabel,
+                    TraitValue = pStep.TraitValue,
+                    TraitDescription = pStep.TraitDescription,
                     StepRanges = stepRanges
                 });
             }
 
             if (profile.HasSecondary && item.HaveSecondaryAttack())
             {
-                DamagePipeline.EvaluatePreviewDamages(
-                    attacker,
-                    item,
-                    baseDamages,
-                    item.m_shared.m_skillType,
-                    out var secRanges,
-                    out _,
-                    out _,
-                    stepKey: "secondary");
-
                 var nat = item.m_shared.m_secondaryAttack;
-                float forceMult = nat.m_forceMultiplier > 0.01f ? nat.m_forceMultiplier : 1.0f;
-                float stagMult = nat.m_staggerMultiplier > 0.01f ? nat.m_staggerMultiplier : 1.0f;
 
-                float secBaseStam = nat.m_attackStamina;
-                float effSecStam = (secBaseStam > 0f && attacker != null)
-                    ? CharacterStatManager.GetEffectiveWeaponAttackCost(secBaseStam, attacker, item, isSecondaryAttack: true, CharacterStatType.AttackStaminaEfficiency)
-                    : secBaseStam;
-
-                float secBaseEitr = nat.m_attackEitr;
-                float effSecEitr = (secBaseEitr > 0f && attacker != null)
-                    ? CharacterStatManager.GetEffectiveWeaponAttackCost(secBaseEitr, attacker, item, isSecondaryAttack: true, CharacterStatType.AttackEitrEfficiency)
-                    : secBaseEitr;
-
-                var sStep = profile.GetStep("secondary");
-                cards.Add(new AttackCardData
+                foreach (var secKey in profile.GetSecondaryStepKeys())
                 {
-                    Title = "Secondary Attack",
-                    StepKey = "secondary",
-                    NativeAttack = nat,
-                    Cleave = sStep.Cleave,
-                    Stamina = effSecStam,
-                    Eitr = effSecEitr,
-                    Knockback = Mathf.RoundToInt(item.m_shared.m_attackForce * forceMult),
-                    StaggerMultiplier = stagMult,
-                    OnHitStatusEffect = sStep.OnHitStatusEffect,
-                    StatusEffectDuration = sStep.StatusEffectDuration,
-                    StepRanges = secRanges
-                });
+                    DamagePipeline.EvaluatePreviewDamages(
+                        attacker,
+                        item,
+                        baseDamages,
+                        item.m_shared.m_skillType,
+                        out var secRanges,
+                        out _,
+                        out _,
+                        stepKey: secKey);
+
+                    var sStep = profile.GetStep(secKey);
+
+                    float forceMult = sStep.ForceMultiplier.HasValue
+                        ? sStep.ForceMultiplier.Value
+                        : (nat != null && nat.m_forceMultiplier > 0.01f ? nat.m_forceMultiplier : 1.0f);
+
+                    float stagMult = sStep.StaggerMultiplier.HasValue
+                        ? sStep.StaggerMultiplier.Value
+                        : (nat != null && nat.m_staggerMultiplier > 0.01f ? nat.m_staggerMultiplier : 1.0f);
+
+                    float secBaseStam = sStep.StaminaCost.HasValue
+                        ? sStep.StaminaCost.Value
+                        : (nat != null ? nat.m_attackStamina : 0f);
+
+                    float effSecStam = (secBaseStam > 0f && attacker != null)
+                        ? CharacterStatManager.GetEffectiveWeaponAttackCost(secBaseStam, attacker, item, isSecondaryAttack: true, CharacterStatType.AttackStaminaEfficiency)
+                        : secBaseStam;
+
+                    float secBaseEitr = sStep.EitrCost.HasValue
+                        ? sStep.EitrCost.Value
+                        : (nat != null ? nat.m_attackEitr : 0f);
+
+                    float effSecEitr = (secBaseEitr > 0f && attacker != null)
+                        ? CharacterStatManager.GetEffectiveWeaponAttackCost(secBaseEitr, attacker, item, isSecondaryAttack: true, CharacterStatType.AttackEitrEfficiency)
+                        : secBaseEitr;
+
+                    string cardTitle;
+                    if (secKey.Equals("secondary", StringComparison.OrdinalIgnoreCase))
+                    {
+                        cardTitle = "Secondary Attack";
+                    }
+                    else if (secKey.Equals("secondary_pounce", StringComparison.OrdinalIgnoreCase))
+                    {
+                        cardTitle = "Claw Pounce";
+                    }
+                    else
+                    {
+                        cardTitle = "Secondary: " + secKey.Substring("secondary_".Length);
+                    }
+
+                    cards.Add(new AttackCardData
+                    {
+                        Title = cardTitle,
+                        StepKey = secKey,
+                        NativeAttack = nat,
+                        Cleave = sStep.Cleave,
+                        Stamina = effSecStam,
+                        Eitr = effSecEitr,
+                        Knockback = Mathf.RoundToInt(item.m_shared.m_attackForce * forceMult),
+                        StaggerMultiplier = stagMult,
+                        OnHitStatusEffect = sStep.OnHitStatusEffect,
+                        StatusEffectDuration = sStep.StatusEffectDuration,
+                        TraitLabel = sStep.TraitLabel,
+                        TraitValue = sStep.TraitValue,
+                        TraitDescription = sStep.TraitDescription,
+                        StepRanges = secRanges
+                    });
+                }
             }
+
+            return cards;
+        }
+
+        /// <summary>
+        /// Extended Combat Dossier (Replace Mode): Hides non-combat clutter to save vertical space.
+        /// Displays Common Properties based on the primary_1 baseline at the top.
+        /// Any additional attack profiles are rendered strictly as overrides.
+        /// If there is only one attack profile, the attack matrix is omitted entirely.
+        /// </summary>
+        private static string FormatExtendedCombatDossier(ItemDrop.ItemData item, int qualityLevel, bool crafting, float worldLevel)
+        {
+            var sb = new StringBuilder();
+            Character? attacker = GetLocalPlayerSafe();
+            var profile = WeaponAttackRegistry.GetProfile(item);
+            var baseDamages = item.GetDamage(qualityLevel, worldLevel);
+
+            int chainLength = Math.Max(1, profile.PrimaryChainLength);
+            var activeDamageTypes = GetActiveCombatTypes(baseDamages);
+            var groups = GroupPrimarySteps(profile, chainLength, activeDamageTypes);
+
+            var cards = BuildAttackCards(item, qualityLevel, worldLevel, attacker);
 
             var baseline = cards[0]; // primary_1 baseline
 
@@ -422,17 +512,25 @@ namespace VikingLib.UI.Tooltip
             string handStr = isTwoHanded ? "$item_twohanded" : "$item_onehanded";
             sb.Append($"\nType: <color=#C0C0C0>{handStr}</color>");
 
-            float blockArmor = item.GetBlockPower(qualityLevel);
+            float skillFactor = attacker is Player p ? p.GetSkillFactor(Skills.SkillType.Blocking) : 0f;
+            float baseBlock = item.GetBlockPower(qualityLevel, skillFactor);
+            float blockMult = attacker != null ? CharacterStatManager.GetStat(attacker, CharacterStatType.BlockPowerMultiplier) : 1f;
+            float blockArmor = baseBlock * blockMult;
+
             float parryBonus = item.m_shared.m_timedBlockBonus;
-            float effectiveParry = blockArmor * parryBonus;
+            float parryMult = attacker != null ? CharacterStatManager.GetStat(attacker, CharacterStatType.ParryMultiplier) : 1f;
+            float effectiveParry = blockArmor * parryBonus * parryMult;
             float backstab = item.m_shared.m_backstabBonus;
 
             if (blockArmor > 0f)
             {
-                sb.Append($"\n$item_blockarmor: <color=orange>{blockArmor:0}</color>");
                 if (parryBonus > 1.0f)
                 {
-                    sb.Append($"\n$item_parrybonus: <color=orange>{parryBonus:F1}x</color> (<color=yellow>{effectiveParry:0}</color>)");
+                    sb.Append($"\n$item_blockarmor: <color=orange>{blockArmor:0}</color> (<color=yellow>Parry: {effectiveParry:0}</color>)");
+                }
+                else
+                {
+                    sb.Append($"\n$item_blockarmor: <color=orange>{blockArmor:0}</color>");
                 }
             }
 
@@ -453,6 +551,16 @@ namespace VikingLib.UI.Tooltip
                 var def = StatusEffects.StatusEffectRegistry.GetDefinition(baseline.OnHitStatusEffect);
                 string seName = !string.IsNullOrEmpty(def?.DisplayName) ? def.DisplayName : baseline.OnHitStatusEffect;
                 sb.Append($"\nInflicts: <color=yellow>{seName}</color> ({baseline.StatusEffectDuration:0.#}s)");
+            }
+
+            if (!string.IsNullOrEmpty(baseline.TraitValue))
+            {
+                string label = !string.IsNullOrEmpty(baseline.TraitLabel) ? baseline.TraitLabel : "Trait";
+                sb.Append($"\n{label}: <color=#EAA858>{baseline.TraitValue}</color>");
+            }
+            else if (!string.IsNullOrEmpty(baseline.TraitDescription))
+            {
+                sb.Append($"\n<color=#EAA858>{baseline.TraitDescription}</color>");
             }
 
             // Damage (baseline primary_1)
@@ -612,38 +720,7 @@ namespace VikingLib.UI.Tooltip
                 }
             }
 
-            // 3. Downstream Custom Line Providers (Traits, Rites, and Modifiers)
-            if (_customLineProviders.Count > 0)
-            {
-                var tooltipCtx = new ItemTooltipContext(item, qualityLevel, crafting, worldLevel, attacker as Player);
-                var customLines = new List<string>();
-
-                for (int i = 0; i < _customLineProviders.Count; i++)
-                {
-                    var lines = _customLineProviders[i].Provider(tooltipCtx);
-                    if (lines != null)
-                    {
-                        foreach (var line in lines)
-                        {
-                            if (!string.IsNullOrWhiteSpace(line))
-                            {
-                                customLines.Add(line);
-                            }
-                        }
-                    }
-                }
-
-                if (customLines.Count > 0)
-                {
-                    sb.Append("\n\n<color=#FFAA00><b>Traits & Modifiers:</b></color>");
-                    foreach (var line in customLines)
-                    {
-                        sb.Append($"\n{line}");
-                    }
-                }
-            }
-
-            // 4. Footer Hint
+            // 3. Footer Hint
             string keyLabel = GetKeyLabel(ModConfig.TooltipExpandKey.Value);
             string actionWord = ModConfig.TooltipExpandBehavior.Value == TooltipExpandBehavior.Toggle ? "Press" : "Hold";
             sb.Append($"\n\n<color=#888888>[{keyLabel}] {actionWord}: Standard View</color>");
@@ -822,6 +899,17 @@ namespace VikingLib.UI.Tooltip
                 string seName = !string.IsNullOrEmpty(def?.DisplayName) ? def.DisplayName : card.OnHitStatusEffect;
                 sb.Append($"\n  Inflicts: <color=yellow>{seName}</color> ({card.StatusEffectDuration:0.#}s)");
             }
+
+            // 9. Trait / modifier override (Tier 3 compounding multiplier in orange #EAA858)
+            if (!string.IsNullOrEmpty(card.TraitValue) && card.TraitValue != baseline.TraitValue)
+            {
+                string label = !string.IsNullOrEmpty(card.TraitLabel) ? card.TraitLabel : "Trait";
+                sb.Append($"\n  {label}: <color=#EAA858>{card.TraitValue}</color>");
+            }
+            else if (!string.IsNullOrEmpty(card.TraitDescription) && card.TraitDescription != baseline.TraitDescription)
+            {
+                sb.Append($"\n  <color=#EAA858>{card.TraitDescription}</color>");
+            }
         }
 
         /// <summary>
@@ -858,13 +946,13 @@ namespace VikingLib.UI.Tooltip
             return sb.ToString();
         }
 
-        private class StepGroup
+        internal class StepGroup
         {
             public int StartStep;
             public int EndStep;
         }
 
-        private static List<StepGroup> GroupPrimarySteps(WeaponAttackProfile profile, int chainLength, List<DamageType> activeTypes)
+        internal static List<StepGroup> GroupPrimarySteps(WeaponAttackProfile profile, int chainLength, List<DamageType> activeTypes)
         {
             var groups = new List<StepGroup>();
             int currentStart = 1;
@@ -906,7 +994,7 @@ namespace VikingLib.UI.Tooltip
             return groups;
         }
 
-        private static List<DamageType> GetActiveCombatTypes(HitData.DamageTypes d)
+        internal static List<DamageType> GetActiveCombatTypes(HitData.DamageTypes d)
         {
             var list = new List<DamageType>();
             if (d.m_blunt > 0) list.Add(DamageType.Blunt);
@@ -924,7 +1012,7 @@ namespace VikingLib.UI.Tooltip
             return list;
         }
 
-        private static string FormatRange(float min, float max)
+        public static string FormatRange(float min, float max)
         {
             int minInt = Mathf.RoundToInt(min);
             int maxInt = Mathf.RoundToInt(max);
@@ -981,7 +1069,7 @@ namespace VikingLib.UI.Tooltip
         };
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        private static Player? GetLocalPlayerSafe()
+        internal static Player? GetLocalPlayerSafe()
         {
             try
             {
@@ -994,7 +1082,7 @@ namespace VikingLib.UI.Tooltip
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        private static string LocalizeSafe(string text)
+        internal static string LocalizeSafe(string text)
         {
             if (string.IsNullOrEmpty(text)) return "";
             try

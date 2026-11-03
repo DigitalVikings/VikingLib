@@ -65,6 +65,25 @@ namespace VikingLib.Combat.Attacks
         public bool HasSecondary => Steps.ContainsKey("secondary");
 
         /// <summary>
+        /// Returns all secondary attack step keys defined in this profile in canonical execution order
+        /// (e.g. ["secondary"] or ["secondary", "secondary_pounce"]).
+        /// </summary>
+        public IEnumerable<string> GetSecondaryStepKeys()
+        {
+            if (Steps.ContainsKey("secondary"))
+            {
+                yield return "secondary";
+            }
+            foreach (var key in Steps.Keys)
+            {
+                if (key.StartsWith("secondary_", StringComparison.OrdinalIgnoreCase))
+                {
+                    yield return key;
+                }
+            }
+        }
+
+        /// <summary>
         /// Number of primary combo hits defined.
         /// </summary>
         public int PrimaryChainLength => Steps.Keys.Count(k => k.StartsWith("primary_", StringComparison.OrdinalIgnoreCase));

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using UnityEngine;
 using VikingLib.Combat.Attacks;
+using VikingLib.Combat.Cleave;
 using VikingLib.Combat.Roll;
 using VikingLib.Configuration;
 using VikingLib.Stats;
@@ -133,6 +134,11 @@ namespace VikingLib.Combat
                     float cleave = stepMods?.Cleave ?? 0.375f;
                     if (ctx.Attacker != null)
                     {
+                        if (!ctx.Attacker.IsPlayer())
+                        {
+                            cleave = CreatureCleaveTable.GetCleave(ctx.Attacker);
+                        }
+
                         float cleaveEff = CharacterStatManager.GetStat(ctx.Attacker, CharacterStatType.CleaveEfficiency);
                         if (Mathf.Abs(cleaveEff - 1.0f) > 0.001f)
                         {
@@ -141,29 +147,49 @@ namespace VikingLib.Combat
                     }
                     float cleaveMult = 1.0f;
 
-                    switch (ModConfig.CleaveMode.Value)
+                    // Non-player creatures always use Continuous cleave scaling
+                    CleaveScalingMode scalingMode = ModConfig.CleaveMode.Value;
+                    if (ctx.Attacker != null && !ctx.Attacker.IsPlayer())
+                    {
+                        scalingMode = CleaveScalingMode.Continuous;
+                    }
+
+                    switch (scalingMode)
                     {
                         case CleaveScalingMode.Continuous:
                             // Continuous formula: 1 / (Cleave + (1 - Cleave) * N)
-                            cleaveMult = cleave >= 1.0f
-                                ? 1.0f
-                                : 1.0f / (cleave + (1.0f - cleave) * targetCount);
-
-                            if (Mathf.Abs(cleaveMult - 1.0f) > 0.001f)
+                            if (cleave >= 1.0f)
                             {
-                                ctx.AddMultiplier(cleaveMult, $"Multi-Target Cleave ({targetCount} targets, {cleave * 100f:F0}%: {cleaveMult:F2}x)");
+                                cleaveMult = 1.0f;
+                                ctx.Trace?.RecordStep(ctx.CurrentPhase, "Combat", $"Multi-Target Cleave ({targetCount} targets, 100%: Unmitigated)", 1.0f);
+                            }
+                            else
+                            {
+                                cleaveMult = 1.0f / (cleave + (1.0f - cleave) * targetCount);
+                                if (Mathf.Abs(cleaveMult - 1.0f) > 0.001f)
+                                {
+                                    ctx.AddMultiplier(cleaveMult, $"Multi-Target Cleave ({targetCount} targets, {cleave * 100f:F0}%: {cleaveMult:F2}x)");
+                                }
                             }
                             break;
 
                         case CleaveScalingMode.Geometric:
                             // Blade-sweep geometric falloff: target k takes Cleave^k (Target 0 takes 100%)
-                            cleaveMult = cleave >= 1.0f || targetIndex <= 0
-                                ? 1.0f
-                                : Mathf.Pow(cleave, targetIndex);
-
-                            if (Mathf.Abs(cleaveMult - 1.0f) > 0.001f)
+                            if (cleave >= 1.0f || targetIndex <= 0)
                             {
-                                ctx.AddMultiplier(cleaveMult, $"Geometric Cleave (Target #{targetIndex + 1}/{targetCount}, {cleave * 100f:F0}%: {cleaveMult:F2}x)");
+                                cleaveMult = 1.0f;
+                                if (cleave >= 1.0f)
+                                {
+                                    ctx.Trace?.RecordStep(ctx.CurrentPhase, "Combat", $"Geometric Cleave ({targetCount} targets, 100%: Unmitigated)", 1.0f);
+                                }
+                            }
+                            else
+                            {
+                                cleaveMult = Mathf.Pow(cleave, targetIndex);
+                                if (Mathf.Abs(cleaveMult - 1.0f) > 0.001f)
+                                {
+                                    ctx.AddMultiplier(cleaveMult, $"Geometric Cleave (Target #{targetIndex + 1}/{targetCount}, {cleave * 100f:F0}%: {cleaveMult:F2}x)");
+                                }
                             }
                             break;
 
@@ -282,11 +308,24 @@ namespace VikingLib.Combat
                 }
 
                 // F. Stagger Power (Offensive Poise Damage)
-                float staggerPower = CharacterStatManager.GetStat(ctx.Attacker, CharacterStatType.StaggerDamage);
-                if (Mathf.Abs(staggerPower - 1f) > 0.001f)
+                // Only log and scale Stagger Power if:
+                // 1. Target is a Character (environmental targets, trees, rocks, pieces cannot build poise/stagger).
+                // 2. The hit can actually build poise/stagger: either the hit deals Blunt damage, or the attacker is a monster with EnemyPhysicalInflictsStagger active.
+                if (ctx.Target != null && ctx.Target is Character)
                 {
-                    ctx.Hit.m_staggerMultiplier *= staggerPower;
-                    ctx.Trace?.RecordStep(DamagePhase.AttackerModifiers, "Stagger Power", $"Poise damage scaled by {staggerPower:F2}x (Total: {ctx.Hit.m_staggerMultiplier:F2}x)", staggerPower);
+                    float bluntDmg = ctx.GetDamage(DamageType.Blunt);
+                    bool isMonsterWithPhysStagger = ctx.Attacker != null && !ctx.Attacker.IsPlayer() && Configuration.ModConfig.EnemyPhysicalInflictsStagger.Value;
+                    bool canBuildPoise = bluntDmg > 0.001f || (isMonsterWithPhysStagger && ctx.GetTotalPhysicalDamage() > 0.001f);
+
+                    if (canBuildPoise)
+                    {
+                        float staggerPower = CharacterStatManager.GetStat(ctx.Attacker, CharacterStatType.StaggerDamage);
+                        if (Mathf.Abs(staggerPower - 1f) > 0.001f)
+                        {
+                            ctx.Hit.m_staggerMultiplier *= staggerPower;
+                            ctx.Trace?.RecordStep(DamagePhase.AttackerModifiers, "Stagger Power", $"Poise damage scaled by {staggerPower:F2}x (Total: {ctx.Hit.m_staggerMultiplier:F2}x)", staggerPower);
+                        }
+                    }
                 }
 
                 // F2. Knockback Dealt (Push Force)
@@ -331,14 +370,17 @@ namespace VikingLib.Combat
                         }
                     }
 
-                    float attackerHpPct = ctx.Attacker.GetHealthPercentage();
-                    if (attackerHpPct <= 0.35f)
+                    if (ctx.Attacker != null)
                     {
-                        ApplyStatTraceToContext(ctx, CharacterStatType.DamageBerserk);
-                    }
-                    else if (attackerHpPct >= 0.90f)
-                    {
-                        ApplyStatTraceToContext(ctx, CharacterStatType.DamageFlawless);
+                        float attackerHpPct = ctx.Attacker.GetHealthPercentage();
+                        if (attackerHpPct <= 0.35f)
+                        {
+                            ApplyStatTraceToContext(ctx, CharacterStatType.DamageBerserk);
+                        }
+                        else if (attackerHpPct >= 0.90f)
+                        {
+                            ApplyStatTraceToContext(ctx, CharacterStatType.DamageFlawless);
+                        }
                     }
 
                     // Environmental & Positional Contexts
@@ -347,7 +389,7 @@ namespace VikingLib.Combat
                         ApplyStatTraceToContext(ctx, CharacterStatType.DamageAtNight);
                     }
 
-                    if (!ctx.Attacker.IsOnGround())
+                    if (ctx.Attacker != null && !ctx.Attacker.IsOnGround())
                     {
                         ApplyStatTraceToContext(ctx, CharacterStatType.DamageWhileAirborne);
                     }
@@ -623,10 +665,14 @@ namespace VikingLib.Combat
                     float fireArmor = ctx.Defense.GetArmorForType(DamageType.Fire);
                     float frostArmor = ctx.Defense.GetArmorForType(DamageType.Frost);
                     float lightningArmor = ctx.Defense.GetArmorForType(DamageType.Lightning);
+                    float poisonArmor = ctx.Defense.GetArmorForType(DamageType.Poison);
+                    float spiritArmor = ctx.Defense.GetArmorForType(DamageType.Spirit);
 
                     if (fireArmor > 0f) ctx.MitigateWithArmor(DamageType.Fire, fireArmor, 0f);
                     if (frostArmor > 0f) ctx.MitigateWithArmor(DamageType.Frost, frostArmor, 0f);
                     if (lightningArmor > 0f) ctx.MitigateWithArmor(DamageType.Lightning, lightningArmor, 0f);
+                    if (poisonArmor > 0f) ctx.MitigateWithArmor(DamageType.Poison, poisonArmor, 0f);
+                    if (spiritArmor > 0f) ctx.MitigateWithArmor(DamageType.Spirit, spiritArmor, 0f);
                 }
 
                 // B. Continuous Resistances
@@ -856,7 +902,7 @@ namespace VikingLib.Combat
                     if (applied != null)
                     {
                         ctx.Trace?.RecordStep(DamagePhase.PostHitProcs, "Slash Bleed Laceration",
-                            $"Applied {bleedAmount:F1} Bleed over 10s ({slashBleedPercent * 100f:F0}% of {finalSlash:F1} post-mitigation slash)", bleedAmount);
+                            $"Applied {bleedAmount:F1} Bleed over 10s ({slashBleedPercent * 100f:F0}% of {finalSlash:F1} post-mitigation slash, {ModConfig.BleedRefreshMode.Value})", bleedAmount);
                     }
                 }
             }

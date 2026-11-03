@@ -73,6 +73,10 @@ namespace VikingLib.StatusEffects
             {
                 generated = GetWardIcon();
             }
+            else if (string.Equals(effectName, CanonicalStatusEffects.WoundedId, StringComparison.OrdinalIgnoreCase))
+            {
+                generated = GetWoundedIcon();
+            }
 
             if (generated != null)
             {
@@ -489,6 +493,130 @@ namespace VikingLib.StatusEffects
                 tex.Apply();
                 var sprite = CreateSpriteFromTexture(tex);
                 if (sprite != null) _iconCache[CanonicalStatusEffects.FortifiedId] = sprite;
+                return sprite;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Retrieves the high-resolution hand-painted wrapped trauma heart icon for SE_Wounded,
+        /// falling back to procedural synthesis if the asset is missing.
+        /// </summary>
+        public static Sprite? GetWoundedIcon()
+        {
+            if (_iconCache.TryGetValue(CanonicalStatusEffects.WoundedId, out var existing) && existing != null)
+            {
+                return existing;
+            }
+
+            // 1. Try loading from embedded assembly resource
+            try
+            {
+                var asm = System.Reflection.Assembly.GetExecutingAssembly();
+                using var stream = asm.GetManifestResourceStream("VikingLib.assets.icons.se_wounded.png");
+                if (stream != null)
+                {
+                    byte[] buffer = new byte[stream.Length];
+                    stream.Read(buffer, 0, buffer.Length);
+
+                    var loadedTex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                    if (ImageConversion.LoadImage(loadedTex, buffer))
+                    {
+                        var loadedSprite = CreateSpriteFromTexture(loadedTex);
+                        if (loadedSprite != null)
+                        {
+                            _iconCache[CanonicalStatusEffects.WoundedId] = loadedSprite;
+                            return loadedSprite;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            // 2. Try loading from disk in BepInEx plugin assets
+            try
+            {
+                string pluginDir = System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? "";
+                string diskPath = System.IO.Path.Combine(pluginDir, "assets", "icons", "se_wounded.png");
+                if (System.IO.File.Exists(diskPath))
+                {
+                    byte[] bytes = System.IO.File.ReadAllBytes(diskPath);
+                    var diskTex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                    if (ImageConversion.LoadImage(diskTex, bytes))
+                    {
+                        var diskSprite = CreateSpriteFromTexture(diskTex);
+                        if (diskSprite != null)
+                        {
+                            _iconCache[CanonicalStatusEffects.WoundedId] = diskSprite;
+                            return diskSprite;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            // 3. Procedural fallback
+            try
+            {
+                int size = 32;
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                Color darkBorder = new Color(0.40f, 0.08f, 0.08f, 1f);   // Dark bruised red
+                Color heartRed = new Color(0.82f, 0.20f, 0.20f, 1f);     // Blood red #D13232
+                Color crackColor = new Color(0.18f, 0.04f, 0.04f, 1f);   // Jagged crack fissure
+
+                // Draw heart shape: bottom point at (15.5, 5), lobes at (10, 20) and (21, 20)
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float nx = (x - 15.5f) / 11f;
+                        float ny = (y - 15.0f) / 11f;
+
+                        // Heart implicit function: (x^2 + y^2 - 1)^3 - x^2 * y^3 <= 0
+                        // Shift y slightly down so lobes look balanced
+                        float py = ny - 0.25f;
+                        float a = nx * nx + py * py - 0.75f;
+                        bool inHeart = (a * a * a - nx * nx * py * py * py) <= 0f;
+
+                        if (inHeart && y >= 4 && y <= 27)
+                        {
+                            // Jagged crack dividing the heart down the middle
+                            bool isCrack = false;
+                            if (y >= 8 && y <= 24)
+                            {
+                                int crackOffset = (y % 4 < 2) ? 0 : (y % 8 < 4 ? 1 : -1);
+                                if (x == 15 + crackOffset || x == 16 + crackOffset)
+                                {
+                                    isCrack = true;
+                                }
+                            }
+
+                            if (isCrack)
+                            {
+                                tex.SetPixel(x, y, crackColor);
+                            }
+                            else if (y <= 5 || y >= 25 || Mathf.Abs(nx) >= 0.85f)
+                            {
+                                tex.SetPixel(x, y, darkBorder);
+                            }
+                            else
+                            {
+                                tex.SetPixel(x, y, heartRed);
+                            }
+                        }
+                        else
+                        {
+                            tex.SetPixel(x, y, Color.clear);
+                        }
+                    }
+                }
+
+                tex.Apply();
+                var sprite = CreateSpriteFromTexture(tex);
+                if (sprite != null) _iconCache[CanonicalStatusEffects.WoundedId] = sprite;
                 return sprite;
             }
             catch

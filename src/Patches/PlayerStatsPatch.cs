@@ -22,11 +22,21 @@ namespace VikingLib.Patches
 
         /// <summary>
         /// Records that a character has taken health damage, starting the combat regen pause timer.
+        /// If the character is a player, applies or refreshes the visible SE_Wounded debuff.
         /// </summary>
         public static void RecordDamageTaken(Character character)
         {
             if (character == null) return;
             _damageCooldowns.GetOrCreateValue(character).LastDamageTime = Time.time;
+
+            if (character is Player player)
+            {
+                float delay = CharacterStatManager.GetStat(player, CharacterStatType.HealthRegenDelay);
+                if (delay > 0.001f)
+                {
+                    StatusEffects.StatusEffectRegistry.Apply(player, StatusEffects.CanonicalStatusEffects.WoundedId, stacks: 1, customDuration: delay);
+                }
+            }
         }
 
         /// <summary>
@@ -38,6 +48,11 @@ namespace VikingLib.Patches
             if (_damageCooldowns.TryGetValue(character, out var tracker))
             {
                 tracker.LastDamageTime = -999f;
+            }
+
+            if (character is Player player)
+            {
+                StatusEffects.StatusEffectRegistry.Remove(player, StatusEffects.CanonicalStatusEffects.WoundedId);
             }
         }
 
@@ -60,8 +75,9 @@ namespace VikingLib.Patches
         }
 
         /// <summary>
-        /// Intercepts Character.ApplyDamage to record when actual health damage was taken,
-        /// triggering the combat health regen delay. Fully blocked/parried hits (0 damage) do not trigger this.
+        /// Intercepts Character.ApplyDamage to record when direct physical or attacker combat damage was taken,
+        /// triggering the combat health regen delay. Recurring DoTs (poison, burn, bleed) and environmental hazards
+        /// do not trigger or refresh this cooldown.
         /// </summary>
         [HarmonyPatch(typeof(Character), "ApplyDamage")]
         [HarmonyPostfix]
@@ -70,8 +86,31 @@ namespace VikingLib.Patches
             if (!ModConfig.ModEnabled.Value || !ModConfig.EnableCharacterStats.Value) return;
             if (__instance == null || hit == null) return;
 
-            // Only trigger if damage actually pierced defenses/armor and hit health (ignores sub-1.0 chip/rounding residue)
-            if (hit.GetTotalDamage() >= 1.0f)
+            // Filter out periodic damage-over-time ticks and environmental hazards:
+            // 1. Exclude recurring status effect ticks (Burning, Freezing, Poisoned)
+            if (hit.m_hitType is HitData.HitType.Burning or HitData.HitType.Freezing or HitData.HitType.Poisoned)
+            {
+                return;
+            }
+
+            // 2. Exclude environmental hazard damage types (Fall, Drowning, Water, Smoke, EdgeOfWorld)
+            if (hit.m_hitType is HitData.HitType.Fall or HitData.HitType.Drowning or HitData.HitType.Water or HitData.HitType.Smoke or HitData.HitType.EdgeOfWorld)
+            {
+                return;
+            }
+
+            // 3. Exclude pure periodic DoTs with no active attacker
+            var attacker = hit.GetAttacker();
+            bool hasAttacker = attacker != null;
+
+            // Direct physical hit (Blunt, Slash, Pierce) with >= 1.0 damage
+            float physicalDamage = hit.m_damage.GetTotalPhysicalDamage();
+            bool isPhysicalHit = physicalDamage >= 1.0f;
+
+            // Direct non-physical attack from an active enemy (e.g. boss lightning/frost breath direct impact)
+            bool isDirectAttackerHit = hasAttacker && hit.GetTotalDamage() >= 1.0f && hit.m_hitType != HitData.HitType.Undefined;
+
+            if (isPhysicalHit || isDirectAttackerHit)
             {
                 RecordDamageTaken(__instance);
             }
@@ -79,7 +118,7 @@ namespace VikingLib.Patches
 
         /// <summary>
         /// Continuous health regeneration tick running every physics update for both players and creatures.
-        /// Suppressed while under the HealthRegenDelay combat cooldown.
+        /// Reduced to HealthRegenCombatCooldownMultiplier (default 1/3rd) while under the HealthRegenDelay combat cooldown.
         /// </summary>
         [HarmonyPatch(typeof(Character), nameof(Character.CustomFixedUpdate))]
         [HarmonyPostfix]
@@ -95,21 +134,25 @@ namespace VikingLib.Patches
             float maxHp = __instance.GetMaxHealth();
             if (currentHp >= maxHp) return;
 
+            float regenRate = CharacterStatManager.GetStat(__instance, CharacterStatType.HealthRegen);
+            if (regenRate <= 0.0001f) return;
+
             float regenDelay = CharacterStatManager.GetStat(__instance, CharacterStatType.HealthRegenDelay);
             if (regenDelay > 0.001f && _damageCooldowns.TryGetValue(__instance, out var tracker))
             {
                 if (Time.time - tracker.LastDamageTime < regenDelay)
                 {
-                    return; // In combat cooldown, suppress health regeneration
+                    float cooldownMultiplier = Mathf.Clamp01(ModConfig.HealthRegenCombatCooldownMultiplier.Value);
+                    if (cooldownMultiplier <= 0.0001f)
+                    {
+                        return; // 100% suppressed
+                    }
+                    regenRate *= cooldownMultiplier;
                 }
             }
 
-            float regenRate = CharacterStatManager.GetStat(__instance, CharacterStatType.HealthRegen);
-            if (regenRate > 0.0001f)
-            {
-                float newHp = Mathf.Min(maxHp, currentHp + regenRate * dt);
-                __instance.SetHealth(newHp);
-            }
+            float newHp = Mathf.Min(maxHp, currentHp + regenRate * dt);
+            __instance.SetHealth(newHp);
         }
 
         /// <summary>

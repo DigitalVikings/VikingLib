@@ -17,10 +17,10 @@ namespace VikingLib.Patches.SkillChannels
 
         [HarmonyPatch(typeof(global::Skills), nameof(global::Skills.RaiseSkill))]
         [HarmonyPrefix]
-        public static bool PrefixRaiseSkill(global::Skills __instance, global::Skills.SkillType skillType, float factor)
+        public static bool PrefixRaiseSkill(global::Skills __instance, global::Skills.SkillType skillType, ref float factor)
         {
             var player = __instance.GetComponent<Player>();
-            if (player != null && !SkillEvents.ShouldRaiseSkill(player, skillType, factor))
+            if (player != null && !SkillEvents.ShouldRaiseSkill(player, skillType, ref factor))
             {
                 return false; // Cancel native XP gain
             }

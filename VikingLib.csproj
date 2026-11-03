@@ -8,11 +8,12 @@
     <AssemblyName>VikingLib</AssemblyName>
     <RootNamespace>VikingLib</RootNamespace>
     <Product>VikingLib</Product>
-    <Version>0.2.3</Version>
+    <Version>0.3.0</Version>
     <Authors>DigitalVikings</Authors>
     <LangVersion>11</LangVersion>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);API;AUGA_API_INTERNAL</DefineConstants>
     <NoWarn>$(NoWarn);MSB3277;1591</NoWarn>
 
     <Description>Modular combat mechanics, canonical status effects, and damage calculation framework for Valheim.</Description>
@@ -28,6 +29,11 @@
     <PackageReference Include="HarmonyX" Version="2.10.2" />
   </ItemGroup>
 
+  <!-- Embedded Assets -->
+  <ItemGroup>
+    <EmbeddedResource Include="assets\**\*" />
+  </ItemGroup>
+
   <!-- Game and Unity Assemblies -->
   <ItemGroup>
     <Reference Include="assembly_valheim">
@@ -40,6 +46,10 @@
     </Reference>
     <Reference Include="assembly_guiutils">
       <HintPath>$(ValheimManagedPath)\assembly_guiutils.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="gui_framework">
+      <HintPath>$(ValheimManagedPath)\gui_framework.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine">
@@ -82,9 +92,19 @@
       <HintPath>$(ValheimManagedPath)\UnityEngine.InputLegacyModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.ImageConversionModule">
+      <HintPath>$(ValheimManagedPath)\UnityEngine.ImageConversionModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.JSONSerializeModule">
+      <HintPath>$(ValheimManagedPath)\UnityEngine.JSONSerializeModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Jotunn">
-      <HintPath Condition="Exists('$(APPDATA)\r2modmanPlus-local\Valheim\profiles\$(R2ModmanProfile)\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll')">$(APPDATA)\r2modmanPlus-local\Valheim\profiles\$(R2ModmanProfile)\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll</HintPath>
-      <HintPath Condition="!Exists('$(APPDATA)\r2modmanPlus-local\Valheim\profiles\$(R2ModmanProfile)\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll')">$(APPDATA)\r2modmanPlus-local\Valheim\profiles\DEV\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll</HintPath>
+      <HintPath Condition="Exists('$(ProfilePluginsDir)\ValheimModding-Jotunn\Jotunn.dll')">$(ProfilePluginsDir)\ValheimModding-Jotunn\Jotunn.dll</HintPath>
+      <HintPath Condition="!Exists('$(ProfilePluginsDir)\ValheimModding-Jotunn\Jotunn.dll') and Exists('$(APPDATA)\com.kesomannen.gale\valheim\profiles\$(Profile)\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll')">$(APPDATA)\com.kesomannen.gale\valheim\profiles\$(Profile)\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll</HintPath>
+      <HintPath Condition="!Exists('$(ProfilePluginsDir)\ValheimModding-Jotunn\Jotunn.dll') and Exists('$(APPDATA)\r2modmanPlus-local\Valheim\profiles\$(R2ModmanProfile)\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll')">$(APPDATA)\r2modmanPlus-local\Valheim\profiles\$(R2ModmanProfile)\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll</HintPath>
+      <HintPath Condition="!Exists('$(ProfilePluginsDir)\ValheimModding-Jotunn\Jotunn.dll') and !Exists('$(APPDATA)\r2modmanPlus-local\Valheim\profiles\$(R2ModmanProfile)\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll')">$(APPDATA)\r2modmanPlus-local\Valheim\profiles\DEV\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

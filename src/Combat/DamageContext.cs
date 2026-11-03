@@ -18,6 +18,7 @@ namespace VikingLib.Combat
         public Character? Target { get; }
         public WearNTear? TargetPiece { get; }
         public IDestructible? DestructibleTarget { get; }
+        public bool IsFelledTreeTarget => EnvironmentalTargetHelper.IsFelledTree(this);
 
         public DamageFlags Flags { get; set; }
         public DamagePhase CurrentPhase { get; internal set; } = DamagePhase.PreCheck;

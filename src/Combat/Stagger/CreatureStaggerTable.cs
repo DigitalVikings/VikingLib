@@ -1,16 +1,50 @@
 using System;
 using System.Collections.Concurrent;
 using UnityEngine;
+using VikingLib.Configuration;
 
 namespace VikingLib.Combat.Stagger
 {
     /// <summary>
-    /// Centralized registry of decoupled creature poise and stagger profiles.
-    /// Maps creature prefabs to calibrated poise thresholds, animation duration multipliers, and native animation availability.
+    /// Configuration entry defining a creature's multiplicative poise offset, duration scaling, and native animation availability.
+    /// </summary>
+    public sealed class CreaturePoiseOffset
+    {
+        /// <summary>
+        /// Multiplicative offset applied to the base formula: Poise = k * sqrt(MaxHealth) * Multiplier.
+        /// Defaults to 1.0x.
+        /// </summary>
+        public float Multiplier { get; }
+
+        /// <summary>
+        /// Multiplier on the duration or playback speed of the stagger state (default 1.0x).
+        /// If null, duration multiplier is automatically derived from creature max health and boss status.
+        /// </summary>
+        public float? DurationMultiplier { get; }
+
+        /// <summary>
+        /// True if the creature's Unity Animator Controller contains a native "stagger" animation clip and trigger.
+        /// If false, poise break triggers an artificial stun (AI pause and animator speed freeze).
+        /// </summary>
+        public bool HasNativeAnimation { get; }
+
+        public CreaturePoiseOffset(float multiplier = 1.0f, float? durationMultiplier = null, bool hasNativeAnimation = true)
+        {
+            Multiplier = multiplier > 0.001f ? multiplier : 1.0f;
+            DurationMultiplier = durationMultiplier;
+            HasNativeAnimation = hasNativeAnimation;
+        }
+    }
+
+    /// <summary>
+    /// Centralized registry of decoupled creature poise and stagger configurations.
+    /// Evaluates base poise thresholds dynamically via the unified formula:
+    ///   PoiseThreshold = ModConfig.CreatureStaggerCoefficient * sqrt(MaxHealth) * MultiplierOffset
+    /// and maintains sparse multiplicative offsets and animation availability metadata.
     /// </summary>
     public static class CreatureStaggerTable
     {
-        private static readonly ConcurrentDictionary<string, StaggerProfile> _profiles =
+        private static readonly ConcurrentDictionary<string, CreaturePoiseOffset> _offsets =
             new(StringComparer.OrdinalIgnoreCase);
 
         static CreatureStaggerTable()
@@ -19,61 +53,55 @@ namespace VikingLib.Combat.Stagger
         }
 
         /// <summary>
-        /// Registers or overrides a stagger profile for a specific creature prefab.
+        /// Registers or overrides a sparse multiplicative offset and animation availability for a specific creature prefab.
         /// </summary>
-        public static void Register(string prefabName, float poiseThreshold, float durationMultiplier = 1.0f, bool hasNativeAnimation = true)
+        public static void RegisterOffset(string prefabName, float multiplier = 1.0f, float? durationMultiplier = null, bool hasNativeAnimation = true)
         {
             if (string.IsNullOrEmpty(prefabName)) return;
             string clean = CleanPrefabName(prefabName);
-            _profiles[clean] = new StaggerProfile(poiseThreshold, durationMultiplier, hasNativeAnimation);
+            _offsets[clean] = new CreaturePoiseOffset(multiplier, durationMultiplier, hasNativeAnimation);
         }
 
         /// <summary>
-        /// Attempts to retrieve a registered StaggerProfile by prefab name.
+        /// Legacy compatibility wrapper for registering profiles.
+        /// If poiseThreshold is passed, converts it to an approximate offset relative to formula, or stores offset.
         /// </summary>
-        public static bool TryGetProfile(string prefabName, out StaggerProfile profile)
+        public static void Register(string prefabName, float poiseThreshold, float durationMultiplier = 1.0f, bool hasNativeAnimation = true)
+        {
+            // For backward compatibility: interpret direct call as registering offset with duration and animation info
+            RegisterOffset(prefabName, 1.0f, durationMultiplier, hasNativeAnimation);
+        }
+
+        /// <summary>
+        /// Attempts to retrieve a registered CreaturePoiseOffset by prefab name.
+        /// </summary>
+        public static bool TryGetOffset(string prefabName, out CreaturePoiseOffset offset)
         {
             if (string.IsNullOrEmpty(prefabName))
             {
-                profile = null!;
+                offset = null!;
                 return false;
             }
             string clean = CleanPrefabName(prefabName);
-            return _profiles.TryGetValue(clean, out profile);
+            return _offsets.TryGetValue(clean, out offset);
         }
 
         /// <summary>
-        /// Retrieves the registered StaggerProfile for a prefab name, or null if unregistered.
+        /// Retrieves the registered CreaturePoiseOffset for a prefab name, or a default 1.0x offset if unregistered.
         /// </summary>
-        public static StaggerProfile? GetProfile(string prefabName)
+        public static CreaturePoiseOffset GetOffset(string prefabName)
         {
-            return TryGetProfile(prefabName, out var profile) ? profile : null;
+            return TryGetOffset(prefabName, out var offset) ? offset : new CreaturePoiseOffset(1.0f);
         }
 
         /// <summary>
-        /// Retrieves the registered or synthesized StaggerProfile for a character.
+        /// Resolves the clean prefab name of a character.
         /// </summary>
-        public static StaggerProfile GetProfile(Character? character)
+        public static string ResolvePrefabName(Character? character)
         {
-            if (character is null) return new StaggerProfile(50f);
+            if (character == null) return string.Empty;
 
-            bool isPlayer = false;
-            try
-            {
-                isPlayer = character.IsPlayer();
-            }
-            catch { }
-
-            if (isPlayer)
-            {
-                // Player uses 50% max HP symmetrical baseline, calibrated ~2.0s stagger window
-                float hp = 50f;
-                try { hp = character.GetMaxHealth(); } catch { }
-                float playerThreshold = Mathf.Max(25f, hp * 0.5f);
-                return new StaggerProfile(playerThreshold, 0.40f, true);
-            }
-
-            string rawName = "";
+            string rawName = string.Empty;
             try
             {
                 if (character.gameObject != null)
@@ -97,59 +125,151 @@ namespace VikingLib.Combat.Stagger
                 catch { }
             }
 
-            string clean = CleanPrefabName(rawName ?? "");
-            if (_profiles.TryGetValue(clean, out var profile))
+            return CleanPrefabName(rawName ?? string.Empty);
+        }
+
+        /// <summary>
+        /// Calculates the dynamic base formula poise threshold for a given max health:
+        ///   Formula = k * sqrt(MaxHealth)
+        /// where k is ModConfig.CreatureStaggerCoefficient (default 7.0).
+        /// </summary>
+        public static float CalculateBaseFormula(float maxHealth)
+        {
+            float k = ModConfig.CreatureStaggerCoefficient?.Value ?? 7.0f;
+            if (k <= 0.001f) k = 7.0f;
+            return k * Mathf.Sqrt(Mathf.Max(1f, maxHealth));
+        }
+
+        /// <summary>
+        /// Retrieves the evaluated dynamic StaggerProfile for a character.
+        /// </summary>
+        public static StaggerProfile GetProfile(Character? character)
+        {
+            if (character is null) return new StaggerProfile(50f, 0.5f, true);
+
+            bool isPlayer = false;
+            try
             {
-                return profile;
+                isPlayer = character.IsPlayer();
+            }
+            catch { }
+
+            if (isPlayer)
+            {
+                // Player uses 50% max HP symmetrical baseline, calibrated ~2.0s stagger window
+                float hp = 50f;
+                try
+                {
+                    hp = character.m_health > 0.001f ? character.m_health : 50f;
+                    if (character.IsOwner())
+                    {
+                        hp = character.GetMaxHealth();
+                    }
+                }
+                catch
+                {
+                    hp = character.m_health > 0.001f ? character.m_health : 50f;
+                }
+                float playerThreshold = Mathf.Max(25f, hp * 0.5f);
+                return new StaggerProfile(playerThreshold, 0.40f, true);
             }
 
-            // Synthesize fallback for unlisted or modded creatures
             float baseHealth = 100f;
             bool isBoss = false;
             try
             {
-                baseHealth = character.GetMaxHealth();
+                baseHealth = character.m_health > 0.001f ? character.m_health : 100f;
+                if (character.IsOwner())
+                {
+                    baseHealth = character.GetMaxHealth();
+                }
+                if (baseHealth <= 0.001f) baseHealth = character.m_health > 0.001f ? character.m_health : 100f;
                 isBoss = character.IsBoss();
             }
-            catch { }
-
-            float fallbackThreshold;
-            float durationMult;
-            if (isBoss)
+            catch
             {
-                // Smoothed boss sub-linear curve: ~7 * sqrt(HP), full 5.0s window
-                fallbackThreshold = Mathf.Clamp(7.0f * Mathf.Sqrt(Mathf.Max(1f, baseHealth)), 120f, 950f);
-                durationMult = 1.0f;
+                baseHealth = character.m_health > 0.001f ? character.m_health : 100f;
+            }
+
+            string cleanName = ResolvePrefabName(character);
+            CreaturePoiseOffset offset = GetOffset(cleanName);
+
+            // Dynamic Unified Formula: Poise = k * sqrt(MaxHealth) * MultiplierOffset
+            float rawThreshold = CalculateBaseFormula(baseHealth) * offset.Multiplier;
+
+            // Clamp bounds to prevent degenerative micro or mega thresholds
+            float minBound = isBoss ? 120f : 10f;
+            float maxBound = isBoss ? 2000f : 1000f;
+            float threshold = Mathf.Clamp(rawThreshold, minBound, maxBound);
+
+            // Duration multiplier: use explicitly configured duration if specified, else derive from mob tier
+            float durationMult;
+            if (offset.DurationMultiplier.HasValue)
+            {
+                durationMult = offset.DurationMultiplier.Value;
+            }
+            else if (isBoss)
+            {
+                durationMult = 1.0f; // Boss: full 5.0s window
+            }
+            else if (baseHealth <= 60f)
+            {
+                durationMult = 0.40f; // Minor mob tier: ~2.0s
+            }
+            else if (baseHealth <= 300f)
+            {
+                durationMult = 0.55f; // Standard mob tier: ~2.75s
             }
             else
             {
-                // Smoothed regular mob sub-linear curve: ~4.5 * sqrt(HP)
-                fallbackThreshold = Mathf.Clamp(4.5f * Mathf.Sqrt(Mathf.Max(1f, baseHealth)), 10f, 200f);
-                if (baseHealth <= 60f)
-                {
-                    durationMult = 0.40f; // Minor mob tier: ~2.0s
-                }
-                else if (baseHealth <= 300f)
-                {
-                    durationMult = 0.55f; // Standard mob tier: ~2.75s
-                }
-                else
-                {
-                    durationMult = 0.80f; // Elite / Heavy mob tier: ~4.0s
-                }
+                durationMult = 0.80f; // Elite / Heavy mob tier: ~4.0s
             }
 
-            var synthesized = new StaggerProfile(fallbackThreshold, durationMult, !isBoss);
-            _profiles[clean] = synthesized;
-            return synthesized;
+            bool hasNativeAnim = offset.HasNativeAnimation && !isBoss;
+            return new StaggerProfile(threshold, durationMult, hasNativeAnim);
         }
 
         /// <summary>
-        /// Returns the base decoupled poise threshold for a character.
+        /// Returns the base decoupled poise threshold for a character evaluated via formula and sparse offset.
         /// </summary>
         public static float GetThreshold(Character? character)
         {
             return GetProfile(character).PoiseThreshold;
+        }
+
+        /// <summary>
+        /// Retrieves the evaluated dynamic StaggerProfile by creature prefab name.
+        /// Resolves the prefab via ZNetScene or falls back to registered offsets with default formula.
+        /// </summary>
+        public static StaggerProfile GetProfile(string prefabName)
+        {
+            if (string.IsNullOrWhiteSpace(prefabName)) return new StaggerProfile(50f, 0.5f, true);
+
+            if (ZNetScene.instance != null)
+            {
+                var prefab = ZNetScene.instance.GetPrefab(prefabName);
+                if (prefab != null)
+                {
+                    var ch = prefab.GetComponent<Character>();
+                    if (ch != null) return GetProfile(ch);
+                }
+            }
+
+            string clean = CleanPrefabName(prefabName);
+            var offset = GetOffset(clean);
+            float baseHealth = 100f;
+            float rawThreshold = CalculateBaseFormula(baseHealth) * offset.Multiplier;
+            float threshold = Mathf.Clamp(rawThreshold, 10f, 1000f);
+            float durationMult = offset.DurationMultiplier ?? 0.55f;
+            return new StaggerProfile(threshold, durationMult, offset.HasNativeAnimation);
+        }
+
+        /// <summary>
+        /// Returns the base decoupled poise threshold by creature prefab name.
+        /// </summary>
+        public static float GetThreshold(string prefabName)
+        {
+            return GetProfile(prefabName).PoiseThreshold;
         }
 
         private static string CleanPrefabName(string rawName)
@@ -160,81 +280,37 @@ namespace VikingLib.Combat.Stagger
             return clean.Trim();
         }
 
+        /// <summary>
+        /// Initializes the sparse multiplicative offsets for genuine outliers and animation availability metadata.
+        /// Unregistered creatures automatically default to Multiplier: 1.0x and HasNativeAnimation: true.
+        /// </summary>
         private static void InitDefaults()
         {
             // =========================================================================
-            // 1. BOSSES (Smoothed sub-linear curve ~7 * sqrt(HP); full 5.0s artificial stun)
+            // 1. BOSSES (hasNativeAnimation: false -> Artificial Stun with AI freeze)
             // =========================================================================
-            Register("Eikthyr", 120f, 1.0f, hasNativeAnimation: false);      // 500 HP (Artificial Stun)
-            Register("gd_king", 350f, 1.0f, hasNativeAnimation: false);     // The Elder: 2500 HP (Artificial Stun)
-            Register("Bonemass", 500f, 1.0f, hasNativeAnimation: false);   // 5000 HP (Artificial Stun)
-            Register("Dragon", 600f, 1.0f, hasNativeAnimation: false);     // Moder: 7500 HP (Artificial Stun)
-            Register("GoblinKing", 700f, 1.0f, hasNativeAnimation: false);  // Yagluth: 10000 HP (Artificial Stun)
-            Register("SeekerQueen", 800f, 1.0f, hasNativeAnimation: false); // The Queen: 12500 HP (Artificial Stun)
-            Register("Fader", 900f, 1.0f, hasNativeAnimation: false);       // 15000 HP (Artificial Stun)
+            RegisterOffset("Eikthyr", multiplier: 0.75f, durationMultiplier: 1.0f, hasNativeAnimation: false); // Tutorial boss poise ease
+            RegisterOffset("gd_king", multiplier: 1.0f, durationMultiplier: 1.0f, hasNativeAnimation: false); // The Elder
+            RegisterOffset("Bonemass", multiplier: 1.0f, durationMultiplier: 1.0f, hasNativeAnimation: false);
+            RegisterOffset("Dragon", multiplier: 1.0f, durationMultiplier: 1.0f, hasNativeAnimation: false);   // Moder
+            RegisterOffset("GoblinKing", multiplier: 1.0f, durationMultiplier: 1.0f, hasNativeAnimation: false); // Yagluth
+            RegisterOffset("SeekerQueen", multiplier: 1.0f, durationMultiplier: 1.0f, hasNativeAnimation: false);
+            RegisterOffset("Fader", multiplier: 1.0f, durationMultiplier: 1.0f, hasNativeAnimation: false);
 
             // =========================================================================
-            // 2. REGULAR MOBS & ELITES (Tiered durations: Minor ~2.0s, Standard ~2.75s, Heavy ~4.0s)
+            // 2. SPARSE REGULAR OUTLIERS & HEAVY MOB ANNOTATIONS
             // =========================================================================
-            // Meadows
-            Register("Neck", 10f, 0.35f);                  // ~1.75s
-            Register("Boar", 14f, 0.40f);                  // ~2.0s
-            Register("Greyling", 12f, 0.40f);              // ~2.0s
-            Register("Greydwarf", 26f, 0.50f);             // ~2.5s
+            // Greyling: early Meadows tutorial ease (0.65x)
+            RegisterOffset("Greyling", multiplier: 0.65f, durationMultiplier: 0.40f);
 
-            // Black Forest
-            Register("Greydwarf_Shaman", 35f, 0.50f);      // ~2.5s
-            Register("Greydwarf_Elite", 52f, 0.75f);       // ~3.75s (Elite)
-            Register("Skeleton", 24f, 0.50f);              // ~2.5s
-            Register("Skeleton_Poison", 40f, 0.55f);       // ~2.75s
-            Register("Ghost", 32f, 0.50f);                 // ~2.5s
-            Register("Troll", 110f, 0.80f, hasNativeAnimation: true); // ~4.0s (Heavy)
+            // Stone Golem: heavy stone shell (1.25x), artificial stun (no native stagger clip)
+            RegisterOffset("StoneGolem", multiplier: 1.25f, durationMultiplier: 0.85f, hasNativeAnimation: false);
 
-            // Swamp
-            Register("Blob", 30f, 0.50f);                  // ~2.5s
-            Register("BlobElite", 55f, 0.60f);             // ~3.0s
-            Register("Draugr", 45f, 0.55f);                // ~2.75s
-            Register("Draugr_Elite", 65f, 0.75f);          // ~3.75s (Elite)
-            Register("Draugr_Ranged", 40f, 0.50f);         // ~2.5s
-            Register("Leech", 32f, 0.45f);                 // ~2.25s
-            Register("Surtling", 18f, 0.40f);              // ~2.0s
-            Register("Wraith", 42f, 0.55f);                // ~2.75s
-            Register("Abomination", 130f, 0.80f, hasNativeAnimation: true); // ~4.0s (Heavy)
+            // Seeker Brute: heavily armored carapace tank (1.15x)
+            RegisterOffset("SeekerBrute", multiplier: 1.15f, durationMultiplier: 0.85f, hasNativeAnimation: true);
 
-            // Mountain
-            Register("Wolf", 40f, 0.50f);                  // ~2.5s
-            Register("Hatchling", 18f, 0.45f);             // ~2.25s
-            Register("Fenring", 55f, 0.60f);               // ~3.0s
-            Register("StoneGolem", 140f, 0.85f, hasNativeAnimation: false); // ~4.25s (Heavy, Artificial Stun)
-            Register("Bat", 12f, 0.35f);                   // ~1.75s
-            Register("Ulfv", 65f, 0.60f);                  // ~3.0s
-
-            // Plains
-            Register("Deathsquito", 12f, 0.35f);           // ~1.75s
-            Register("Lox", 145f, 0.85f, hasNativeAnimation: true); // ~4.25s (Heavy)
-            Register("Fuling", 58f, 0.55f);                // ~2.75s
-            Register("Fuling_Berserker", 135f, 0.85f, hasNativeAnimation: true); // ~4.25s (Heavy)
-            Register("Fuling_Shaman", 42f, 0.50f);         // ~2.5s
-            Register("BlobTar", 42f, 0.55f);               // ~2.75s
-
-            // Mistlands
-            Register("Hare", 12f, 0.35f);                  // ~1.75s
-            Register("Seeker", 68f, 0.60f);                // ~3.0s
-            Register("SeekerBrood", 18f, 0.40f);           // ~2.0s
-            Register("SeekerBrute", 175f, 0.85f, hasNativeAnimation: true); // ~4.25s (Heavy)
-            Register("Gjall", 160f, 0.80f, hasNativeAnimation: true); // ~4.0s (Heavy)
-            Register("Tick", 28f, 0.40f);                  // ~2.0s
-            Register("Dvergr", 52f, 0.55f);                // ~2.75s
-            Register("DvergrMage", 42f, 0.50f);            // ~2.5s
-
-            // Ashlands
-            Register("Charred_Melee", 56f, 0.55f);         // ~2.75s
-            Register("Charred_Archer", 48f, 0.50f);        // ~2.5s
-            Register("Charred_Mage", 52f, 0.50f);          // ~2.5s
-            Register("FallenValkyrie", 150f, 0.85f, hasNativeAnimation: true); // ~4.25s (Heavy)
-            Register("Morgen", 170f, 0.85f, hasNativeAnimation: true); // ~4.25s (Heavy)
-            Register("Asksvin", 115f, 0.65f);              // ~3.25s
-            Register("Volture", 28f, 0.45f);               // ~2.25s
+            // Fallen Valkyrie: large aerial elite slightly tuned for flight pacing (0.85x)
+            RegisterOffset("FallenValkyrie", multiplier: 0.85f, durationMultiplier: 0.85f, hasNativeAnimation: true);
         }
     }
 }

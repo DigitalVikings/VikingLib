@@ -5,16 +5,18 @@ using Jotunn.Managers;
 using VikingLib.Combat.Telemetry;
 using VikingLib.Configuration;
 using VikingLib.StatusEffects;
+using VikingLib.UI.Auga;
 
 namespace VikingLib
 {
     [BepInPlugin(ModGuid, ModName, ModVersion)]
     [BepInDependency(Jotunn.Main.ModGuid, BepInDependency.DependencyFlags.HardDependency)]
+    [BepInDependency("randyknapp.mods.auga", BepInDependency.DependencyFlags.SoftDependency)]
     public class VikingLibPlugin : BaseUnityPlugin
     {
         public const string ModGuid = "com.digitalvikings.vikinglib";
         public const string ModName = "VikingLib";
-        public const string ModVersion = "0.2.3";
+        public const string ModVersion = "0.3.0";
 
         public static VikingLibPlugin Instance { get; private set; } = null!;
         public static ManualLogSource Log { get; internal set; } = null!;
@@ -32,6 +34,9 @@ namespace VikingLib
             // Apply Harmony patches
             _harmony = new Harmony(ModGuid);
             _harmony.PatchAll();
+
+            // Initialize Auga UI bridge if present
+            AugaUIBridge.Init(_harmony);
 
             // Initialize canonical status effects
             CanonicalStatusEffects.Init();

@@ -161,8 +161,14 @@ namespace VikingLib.Combat.Roll
                         int chainLevel = HumanoidAttackHelper.GetCurrentAttackChainLevel(curAtk);
                         int step = chainLevel + 1;
                         ctx.AttackKey = $"primary_{step}";
+
+                        var profile = WeaponAttackRegistry.GetProfile(weapon);
+                        var stepMods = profile.GetStep(ctx.AttackKey);
                         bool isFinisher = curAtk.m_attackChainLevels > 0 && chainLevel == curAtk.m_attackChainLevels - 1;
-                        ctx.AttackDisplayName = isFinisher
+                        bool hasFinisherMultiplier = stepMods.DefaultMultiplier > 1.05f;
+                        bool isTrueFinisher = isFinisher && (curAtk.m_attackChainLevels >= 3 || hasFinisherMultiplier);
+
+                        ctx.AttackDisplayName = isTrueFinisher
                             ? $"Combo Finisher (Hit {step}/{curAtk.m_attackChainLevels})"
                             : $"Primary Hit {step}";
                     }

@@ -29,6 +29,36 @@ namespace VikingLib.Combat.Stagger
         // ConditionalWeakTable automatically cleans up states when Character GameObjects are destroyed
         private static readonly ConditionalWeakTable<Character, PoiseState> _states = new();
 
+        /// <summary>
+        /// Optional delegate provider for downstream mods (such as VikingWeapons) to supply dynamic
+        /// shield block and parry poise retaliation ratios/multipliers.
+        /// Receives (ItemDrop.ItemData blocker, bool isParry) and returns custom multiplier, or null to use VikingLib defaults.
+        /// </summary>
+        public static Func<ItemDrop.ItemData?, bool, float?>? ShieldPoiseMultiplierProvider { get; set; }
+
+        /// <summary>
+        /// Resolves the effective poise retaliation multiplier for a shield block or parry.
+        /// Checks downstream providers (e.g. VikingWeapons) first before falling back to VikingLib ModConfig.
+        /// </summary>
+        public static float GetShieldPoiseMultiplier(ItemDrop.ItemData? blocker, bool isParry)
+        {
+            if (ShieldPoiseMultiplierProvider != null)
+            {
+                try
+                {
+                    float? custom = ShieldPoiseMultiplierProvider(blocker, isParry);
+                    if (custom.HasValue) return custom.Value;
+                }
+                catch { }
+            }
+
+            if (isParry)
+            {
+                return Configuration.ModConfig.ShieldParryPoiseMultiplier?.Value ?? 2.5f;
+            }
+            return Configuration.ModConfig.ShieldBlockPoiseRatio?.Value ?? 0.5f;
+        }
+
         private static void SyncPoiseToZDO(Character character, float ratio)
         {
             var nview = CharacterStatsHelper.GetNView(character);
@@ -157,7 +187,7 @@ namespace VikingLib.Combat.Stagger
                     return;
                 }
 
-                float linger = Configuration.ModConfig.StaggerLingerSeconds?.Value ?? 3.0f;
+                float linger = character.IsPlayer() ? 0f : (Configuration.ModConfig.StaggerLingerSeconds?.Value ?? 3.0f);
                 if (timeSinceHit >= linger)
                 {
                     float decayRate = Configuration.ModConfig.StaggerDecayRate?.Value ?? 0.15f;

@@ -496,18 +496,24 @@ namespace VikingLib.Patches
                 return;
             }
 
-            // Calculate Parry Poise Damage: BlockPower * ParryMultiplier * ParryPoiseMultiplier
+            // Calculate Parry Poise Damage: BlockPower * ParryMultiplier * ParryPoiseMultiplier * ShieldParryPoiseMultiplier
             ItemDrop.ItemData? blocker = Stats.CharacterStatsHelper.GetCurrentBlocker(defender);
             float blockPower = blocker != null
-                ? blocker.GetBlockPower(defender.GetSkillLevel(Skills.SkillType.Blocking))
+                ? blocker.GetBlockPower(defender.GetSkillFactor(Skills.SkillType.Blocking))
                 : 10f;
             float parryMult = blocker?.m_shared.m_timedBlockBonus ?? 1.5f;
             float statMult = Stats.CharacterStatManager.GetStat(defender, Stats.CharacterStatType.ParryPoiseMultiplier);
-            float parryPoiseDamage = blockPower * parryMult * statMult;
+            float configParryMult = Combat.Stagger.StaggerManager.GetShieldPoiseMultiplier(blocker, isParry: true);
+            float parryPoiseDamage = blockPower * parryMult * statMult * configParryMult;
 
             Vector3 forceDir = -hit.m_dir;
             bool broke = Combat.Stagger.StaggerManager.AddPoiseDamage(attacker, parryPoiseDamage, forceDir, defender);
             DamagePipeline.RaiseParry(defender, attacker, hit);
+
+            if (DamageText.instance != null && parryPoiseDamage > 0.5f)
+            {
+                DamageText.instance.ShowText(DamageText.TextType.Bonus, attacker.GetTopPoint() + Vector3.up * 0.5f, $"Parry Poise {parryPoiseDamage:0}", defender.IsPlayer());
+            }
 
             var ctx = DamagePipeline.CurrentContext;
             if (ctx != null && ctx.Trace != null)
@@ -578,6 +584,59 @@ namespace VikingLib.Patches
                 }
             }
             return list;
+        }
+
+        [HarmonyPostfix]
+        public static void PostfixBlockAttack(Humanoid __instance, HitData hit, Character attacker, bool __result)
+        {
+            if (!__result || !ModConfig.ModEnabled.Value || !ModConfig.StaggerOverhaulEnabled.Value || !ModConfig.ShieldPoiseRetaliationEnabled.Value)
+                return;
+
+            if (__instance == null || !__instance.IsPlayer() || attacker == null || attacker.IsDead() || hit == null || hit.m_ranged)
+                return;
+
+            // Retrieve active blocking equipment
+            ItemDrop.ItemData? blocker = Stats.CharacterStatsHelper.GetCurrentBlocker(__instance);
+            if (blocker == null || blocker.m_shared.m_itemType != ItemDrop.ItemData.ItemType.Shield)
+                return;
+
+            // Retaliate with poise damage on standard block
+            float skillFactor = __instance.GetSkillFactor(Skills.SkillType.Blocking);
+            float blockPower = blocker.GetBlockPower(skillFactor);
+            float ratio = Combat.Stagger.StaggerManager.GetShieldPoiseMultiplier(blocker, isParry: false);
+            float blockPoiseDamage = blockPower * ratio;
+
+            if (blockPoiseDamage <= 0.001f) return;
+
+            Vector3 forceDir = -hit.m_dir;
+            bool broke = Combat.Stagger.StaggerManager.AddPoiseDamage(attacker, blockPoiseDamage, forceDir, __instance);
+
+            if (DamageText.instance != null)
+            {
+                DamageText.instance.ShowText(DamageText.TextType.Bonus, attacker.GetTopPoint() + Vector3.up * 0.5f, $"Poise {blockPoiseDamage:0}", true);
+            }
+
+            var ctx = DamagePipeline.CurrentContext;
+            if (ctx?.Trace != null)
+            {
+                float threshold = Combat.Stagger.StaggerManager.GetEffectiveThreshold(attacker);
+                string attackerName = attacker.GetHoverName();
+                string blockerName = blocker.m_shared?.m_name != null
+                    ? (Localization.instance != null ? Localization.instance.Localize(blocker.m_shared.m_name) : blocker.m_shared.m_name)
+                    : "Shield";
+
+                if (broke)
+                {
+                    ctx.Trace.RecordStep(DamagePhase.TargetDefenses, "Shield Block Poise Retaliation",
+                        $"Inflicted {blockPoiseDamage:F1} Block Poise via {blockerName} -> STAGGERED ({attackerName} poise broken: {threshold:F1}/{threshold:F1})", blockPoiseDamage);
+                }
+                else
+                {
+                    float currentPoise = Combat.Stagger.StaggerManager.GetCurrentPoise(attacker);
+                    ctx.Trace.RecordStep(DamagePhase.TargetDefenses, "Shield Block Poise Retaliation",
+                        $"Inflicted {blockPoiseDamage:F1} Block Poise via {blockerName} ({currentPoise:F1}/{threshold:F1} [{(currentPoise / threshold):P0}])", blockPoiseDamage);
+                }
+            }
         }
     }
 }

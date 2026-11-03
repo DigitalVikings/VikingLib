@@ -16,6 +16,7 @@ namespace VikingLib.StatusEffects
         public const string BerserkId = "SE_Berserk";
         public const string FortifiedId = "SE_Fortified";
         public const string WardId = "SE_Ward";
+        public const string WoundedId = "SE_Wounded";
 
         public static VikingStatusEffect Bleed { get; private set; } = null!;
         public static VikingStatusEffect Vulnerable { get; private set; } = null!;
@@ -24,6 +25,7 @@ namespace VikingLib.StatusEffects
         public static VikingStatusEffect Berserk { get; private set; } = null!;
         public static VikingStatusEffect Fortified { get; private set; } = null!;
         public static VikingStatusEffect Ward { get; private set; } = null!;
+        public static VikingStatusEffect Wounded { get; private set; } = null!;
 
         private static bool _initialized;
 
@@ -110,6 +112,16 @@ namespace VikingLib.StatusEffects
                 .WithTooltip("Protective barrier absorbing incoming damage before health loss.")
                 .WithIcon(StatusEffectIconFactory.GetWardIcon())
                 .WithSliceShield(defaultCapacityPerSlice: 100.0f, defaultDuration: 30.0f)
+                .BuildAndRegister();
+
+            // 8. SE_Wounded: Trauma debuff from direct physical or enemy attacks.
+            // Displays countdown timer and communicates that health regeneration is reduced to 1/3rd rate.
+            Wounded = StatusEffectBuilder.Create(WoundedId)
+                .WithName("Wounded")
+                .WithTooltip("Recent combat trauma has reduced health regeneration to 33%. Avoid direct hits to recover.")
+                .WithIcon(StatusEffectIconFactory.GetWoundedIcon())
+                .WithDuration(15.0f)
+                .WithMaxStacks(1, StackPolicy.RefreshDurationOnly)
                 .BuildAndRegister();
         }
     }

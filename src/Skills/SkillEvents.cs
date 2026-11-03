@@ -11,6 +11,19 @@ namespace VikingLib.SkillSystem
     }
 
     /// <summary>
+    /// Event argument container for skill XP gain, allowing modification of the gain factor or cancellation.
+    /// </summary>
+    public class SkillRaiseEventArgs : SkillCancelEventArgs
+    {
+        public float Factor { get; set; }
+
+        public SkillRaiseEventArgs(float initialFactor)
+        {
+            Factor = initialFactor;
+        }
+    }
+
+    /// <summary>
     /// Lifecycle and progression events for skill leveling, XP gain, and death penalties.
     /// Used by Type A mods to award custom perks on skill level changes,
     /// and by Type C mods to intercept native XP and death penalties.
@@ -26,11 +39,10 @@ namespace VikingLib.SkillSystem
 
         /// <summary>
         /// [For Type C Mods]
-        /// Intercepts native Character.RaiseSkill calls.
-        /// Setting args.Cancel = true suppresses native XP gain, level-up banners, and game telemetry,
-        /// allowing the overhaul mod to redirect XP into its custom class/attribute engine.
+        /// Intercepts native Skills.RaiseSkill calls.
+        /// Allows modifying the gain factor or setting args.Cancel = true to suppress native XP gain.
         /// </summary>
-        public static event Action<Character, Skills.SkillType, float, SkillCancelEventArgs>? OnRaiseSkill;
+        public static event Action<Character, Skills.SkillType, SkillRaiseEventArgs>? OnRaiseSkill;
 
         /// <summary>
         /// [For Type C Mods]
@@ -44,12 +56,14 @@ namespace VikingLib.SkillSystem
             OnSkillLevelChanged?.Invoke(player, skill, level);
         }
 
-        internal static bool ShouldRaiseSkill(Character character, Skills.SkillType skill, float value)
+        internal static bool ShouldRaiseSkill(Character character, Skills.SkillType skill, ref float factor)
         {
             if (OnRaiseSkill == null) return true;
-            var args = new SkillCancelEventArgs();
-            OnRaiseSkill.Invoke(character, skill, value, args);
-            return !args.Cancel;
+            var args = new SkillRaiseEventArgs(factor);
+            OnRaiseSkill.Invoke(character, skill, args);
+            if (args.Cancel) return false;
+            factor = args.Factor;
+            return true;
         }
 
         internal static bool ShouldApplyDeathPenalty(Player player)

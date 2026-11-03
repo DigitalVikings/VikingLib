@@ -104,13 +104,20 @@ namespace VikingLib.Combat.Attacks
                 var noSecProfile = new WeaponAttackProfile();
                 foreach (var kvp in profile.Steps)
                 {
-                    if (kvp.Key.Equals("secondary", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (kvp.Key.Equals("secondary", StringComparison.OrdinalIgnoreCase) ||
+                        kvp.Key.StartsWith("secondary_", StringComparison.OrdinalIgnoreCase)) continue;
                     noSecProfile.AddStep(kvp.Key, kvp.Value.DefaultMultiplier, kvp.Value.Cleave);
                     var step = noSecProfile.GetStep(kvp.Key);
                     step.OverrideDamageType = kvp.Value.OverrideDamageType;
                     step.OnHitStatusEffect = kvp.Value.OnHitStatusEffect;
                     step.StatusEffectDuration = kvp.Value.StatusEffectDuration;
                     step.StatusEffectValue = kvp.Value.StatusEffectValue;
+                    step.ForceMultiplier = kvp.Value.ForceMultiplier;
+                    step.StaggerMultiplier = kvp.Value.StaggerMultiplier;
+                    step.StaminaCost = kvp.Value.StaminaCost;
+                    step.EitrCost = kvp.Value.EitrCost;
+                    step.TraitLabel = kvp.Value.TraitLabel;
+                    step.TraitValue = kvp.Value.TraitValue;
                     foreach (var overrideKvp in kvp.Value.TypeMultipliers)
                     {
                         step.SetMultiplier(overrideKvp.Key, overrideKvp.Value);
@@ -233,6 +240,7 @@ namespace VikingLib.Combat.Attacks
 
             // 1H Axes: 3-hit combo (1.0x, 1.0x, 2.0x finisher), secondary 1.5x heavy strike
             var axeProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 1.5f, primaryCleave: 0.375f, secondaryCleave: 0.375f);
+            axeProfile.Steps["secondary"].OverrideDamageType = DamageType.Slash;
             _registeredProfiles["category_axe"] = axeProfile;
 
             // Spears: 1-hit (1.0x thrust), secondary 1.5x throw (single-target projectile)
@@ -251,8 +259,10 @@ namespace VikingLib.Combat.Attacks
             var sledgeProfile = CreateProfile(1, finisherMult: 1.0f, secondaryMult: 0f, primaryCleave: 1.0f, secondaryCleave: 1.0f);
             _registeredProfiles["category_sledge"] = sledgeProfile;
 
-            // Unarmed: 3-hit combo (1.0x, 1.0x, 2.0x finisher), secondary 2.0x kick
+            // Unarmed: 3-hit combo for bare fists, secondary kick with Blunt damage
             var unarmedProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 2.0f, primaryCleave: 0.375f, secondaryCleave: 0.375f);
+            var unarmedKick = unarmedProfile.GetStep("secondary");
+            unarmedKick.OverrideDamageType = DamageType.Blunt;
             _registeredProfiles["category_unarmed"] = unarmedProfile;
         }
 

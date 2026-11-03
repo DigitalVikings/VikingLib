@@ -143,16 +143,20 @@ namespace VikingLib.Combat.Defense
             if (character.IsPlayer())
             {
                 fallback.PhysicalArmor = character.GetBodyArmor();
+                float elementalRatio = Configuration.ModConfig.ElementalArmorAbsorptionRatio?.Value ?? 1.0f;
+                fallback.MagicArmor = fallback.PhysicalArmor * elementalRatio;
             }
             else if (Game.m_worldLevel > 0 && Game.instance != null)
             {
                 fallback.PhysicalArmor = Game.m_worldLevel * Game.instance.m_worldLevelEnemyBaseAC;
+                float elementalRatio = Configuration.ModConfig.ElementalArmorAbsorptionRatio?.Value ?? 1.0f;
+                fallback.MagicArmor = fallback.PhysicalArmor * elementalRatio;
             }
 
             // Populate resistances from vanilla DamageModifiers
             try
             {
-                PopulateFromVanillaModifiers(fallback, character.GetDamageModifiers());
+                PopulateFromVanillaModifiers(fallback, GetSafeDamageModifiers(character));
             }
             catch { }
 
@@ -265,15 +269,31 @@ namespace VikingLib.Combat.Defense
             return copy;
         }
 
+        private static HitData.DamageModifiers GetSafeDamageModifiers(Character character)
+        {
+            try
+            {
+                if (character.GetSEMan() != null)
+                {
+                    return character.GetDamageModifiers();
+                }
+            }
+            catch { }
+
+            // If SEMan is uninitialized (e.g. On raw prefab asset), clone base serialized m_damageModifiers directly
+            return character.m_damageModifiers.Clone();
+        }
+
         private static EntityDefenseData CloneWithLiveCharacterState(EntityDefenseData registered, Character character)
         {
             var data = new EntityDefenseData();
 
             // 1. Establish base armor
+            float elementalRatio = Configuration.ModConfig.ElementalArmorAbsorptionRatio?.Value ?? 1.0f;
             if (character.IsPlayer())
             {
                 data.PhysicalArmor = registered.PhysicalArmor + character.GetBodyArmor();
-                data.MagicArmor = registered.MagicArmor;
+                data.MagicArmor = registered.MagicArmor > 0f ? registered.MagicArmor : data.PhysicalArmor * elementalRatio;
             }
             else
             {
@@ -283,12 +303,16 @@ namespace VikingLib.Combat.Defense
                 {
                     data.PhysicalArmor = Game.m_worldLevel * Game.instance.m_worldLevelEnemyBaseAC;
                 }
+                if (data.MagicArmor <= 0f && data.PhysicalArmor > 0f && elementalRatio > 0f)
+                {
+                    data.MagicArmor = data.PhysicalArmor * elementalRatio;
+                }
             }
 
-            // 2. Populate baseline resistances from the live character's vanilla modifiers (including Chop: Ignore, Pickaxe: Ignore, Spirit, etc.)
+            // 2. Populate baseline resistances from the character's vanilla modifiers (including Chop: Ignore, Pickaxe: Ignore, Spirit, etc.)
             try
             {
-                PopulateFromVanillaModifiers(data, character.GetDamageModifiers());
+                PopulateFromVanillaModifiers(data, GetSafeDamageModifiers(character));
             }
             catch { }
 

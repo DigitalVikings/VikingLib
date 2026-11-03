@@ -10,6 +10,7 @@ namespace VikingLib.Configuration
         public static ConfigEntry<bool> CustomTooltipEnabled { get; private set; } = null!;
         public static ConfigEntry<KeyCode> TooltipExpandKey { get; private set; } = null!;
         public static ConfigEntry<TooltipExpandBehavior> TooltipExpandBehavior { get; private set; } = null!;
+        public static ConfigEntry<bool> PersistStatusEffectsAcrossLogout { get; private set; } = null!;
         public static bool IsTooltipToggleActive { get; set; } = false;
         public static ConfigEntry<DamageLoggingMode> LoggingMode { get; private set; } = null!;
         public static ConfigEntry<DamageLogFormat> LogFormat { get; private set; } = null!;
@@ -20,8 +21,10 @@ namespace VikingLib.Configuration
         public static ConfigEntry<bool> TerrainReducesCleaveDamage { get; private set; } = null!;
         public static ConfigEntry<ArmorMitigationModel> ArmorModel { get; private set; } = null!;
         public static ConfigEntry<float> ArmorScaleConstant { get; private set; } = null!;
+        public static ConfigEntry<float> ElementalArmorAbsorptionRatio { get; private set; } = null!;
         public static ConfigEntry<bool> EnableCharacterStats { get; private set; } = null!;
         public static ConfigEntry<float> HealthRegenCombatDelay { get; private set; } = null!;
+        public static ConfigEntry<float> HealthRegenCombatCooldownMultiplier { get; private set; } = null!;
         public static ConfigEntry<bool> ShowStatsInGlossary { get; private set; } = null!;
         public static ConfigEntry<float> GlossaryRefreshInterval { get; private set; } = null!;
         public static ConfigEntry<bool> StaggerOverhaulEnabled { get; private set; } = null!;
@@ -31,14 +34,28 @@ namespace VikingLib.Configuration
         public static ConfigEntry<StaggerBarDisplayMode> EnemyStaggerBarMode { get; private set; } = null!;
         public static ConfigEntry<float> PiercePrecisionMultiplier { get; private set; } = null!;
         public static ConfigEntry<float> SlashBleedPercent { get; private set; } = null!;
+        public static ConfigEntry<BleedRefreshModel> BleedRefreshMode { get; private set; } = null!;
+        public static ConfigEntry<BleedRefreshModel> BleedRefreshModel => BleedRefreshMode;
+        public static ConfigEntry<float> BleedMaxDpsAbsolute { get; private set; } = null!;
+        public static ConfigEntry<float> BleedMaxDpsMaxHealthRatio { get; private set; } = null!;
         public static ConfigEntry<float> StaggerLingerSeconds { get; private set; } = null!;
         public static ConfigEntry<float> StaggerDecayRate { get; private set; } = null!;
         public static ConfigEntry<float> StaggerDropoffSeconds { get; private set; } = null!;
         public static ConfigEntry<float> StaggerThresholdMultiplier { get; private set; } = null!;
+        public static ConfigEntry<float> CreatureStaggerCoefficient { get; private set; } = null!;
         public static ConfigEntry<float> StaggerDurationSeconds { get; private set; } = null!;
+        public static ConfigEntry<bool> ShieldPoiseRetaliationEnabled { get; private set; } = null!;
+        public static ConfigEntry<float> ShieldBlockPoiseRatio { get; private set; } = null!;
+        public static ConfigEntry<float> ShieldParryPoiseMultiplier { get; private set; } = null!;
         public static ConfigEntry<StaggerBarDisplayMode> EnemyStatusEffectsMode { get; private set; } = null!;
         public static ConfigEntry<bool> EnemyStatusEffectsShowText { get; private set; } = null!;
         public static ConfigEntry<bool> LogDropYields { get; private set; } = null!;
+        public static ConfigEntry<bool> AugaIntegrationEnabled { get; private set; } = null!;
+        public static ConfigEntry<bool> AugaPlayerStatsTabEnabled { get; private set; } = null!;
+        public static ConfigEntry<bool> ShowStatsInAugaCompendium { get; private set; } = null!;
+        public static ConfigEntry<bool> DossiersInCompendiumEnabled { get; private set; } = null!;
+        public static ConfigEntry<bool> DossiersRequireTrophy { get; private set; } = null!;
+        public static ConfigEntry<bool> EnrichAugaBestiary { get; private set; } = null!;
 
         public static void Init(ConfigFile config)
         {
@@ -76,9 +93,19 @@ namespace VikingLib.Configuration
                 config,
                 "1 - General",
                 "TooltipExpandBehavior",
-                Configuration.TooltipExpandBehavior.Hold,
+                Configuration.TooltipExpandBehavior.Toggle,
                 "Behavior of the TooltipExpandKey: 'Hold' displays the extended combat matrix while key is pressed down; 'Toggle' flips the view between standard and extended with each key press.",
                 order: 92,
+                isAdminOnly: false
+            );
+
+            PersistStatusEffectsAcrossLogout = Bind(
+                config,
+                "1 - General",
+                "PersistStatusEffectsAcrossLogout",
+                true,
+                "If true, preserves active temporary status effects (Forsaken powers, meads, potions, and custom VikingLib buffs) across world logout and reconnection.",
+                order: 91,
                 isAdminOnly: false
             );
 
@@ -185,6 +212,17 @@ namespace VikingLib.Configuration
                 isAdminOnly: true
             );
 
+            ElementalArmorAbsorptionRatio = Bind(
+                config,
+                "3 - Combat Defaults",
+                "ElementalArmorAbsorptionRatio",
+                1.0f,
+                "Ratio of physical body armor applied to absorb incoming elemental and magical damage (Fire, Frost, Lightning, Poison, Spirit). In vanilla Valheim, 100% of armor is pooled and mitigates all incoming damage types equally including elemental. Set to 1.0 for vanilla behavior, or 0.0 to make elemental damage fully bypass armor.",
+                order: 65,
+                acceptableValues: new AcceptableValueRange<float>(0.0f, 1.0f),
+                isAdminOnly: true
+            );
+
             EnableCharacterStats = Bind(
                 config,
                 "4 - Character Stats",
@@ -200,9 +238,20 @@ namespace VikingLib.Configuration
                 "4 - Character Stats",
                 "HealthRegenCombatDelay",
                 15.0f,
-                "Cooldown delay in seconds after taking health damage during which continuous health regeneration is completely paused. Blocks/parries that reduce damage to 0 do not trigger this cooldown.",
+                "Cooldown delay in seconds after taking direct physical or attacker combat damage during which continuous health regeneration is reduced. Fully blocked/parried hits and recurring damage-over-time ticks do not trigger or refresh this cooldown.",
                 order: 64,
                 acceptableValues: new AcceptableValueRange<float>(0.0f, 60.0f),
+                isAdminOnly: true
+            );
+
+            HealthRegenCombatCooldownMultiplier = Bind(
+                config,
+                "4 - Character Stats",
+                "HealthRegenCombatCooldownMultiplier",
+                0.333f,
+                "Fraction of health regeneration remaining while under the combat cooldown delay (default 0.333 = one third regen rate). Set to 0.0 to completely pause regen.",
+                order: 63,
+                acceptableValues: new AcceptableValueRange<float>(0.0f, 1.0f),
                 isAdminOnly: true
             );
 
@@ -312,10 +361,42 @@ namespace VikingLib.Configuration
                 config,
                 "5 - Stagger & Physical Triad",
                 "SlashBleedPercent",
-                0.35f,
-                "Base percentage of post-mitigation slash damage applied as a 10-second bleeding slice (0.35 = 35%).",
+                0.25f,
+                "Base percentage of post-mitigation slash damage applied as a 10-second bleeding slice (0.25 = 25%).",
                 order: 54,
                 acceptableValues: new AcceptableValueRange<float>(0.0f, 2.0f),
+                isAdminOnly: true
+            );
+
+            BleedRefreshMode = Bind(
+                config,
+                "5 - Stagger & Physical Triad",
+                "BleedRefreshModel",
+                Configuration.BleedRefreshModel.SeverityGatedRefresh,
+                "Governs the stacking and refresh behavior of bleeding status effect slices. Independent creates concurrent slices on individual timers. SeverityGatedRefresh refreshes duration and remaining damage of equal-or-lower DPS slices while leaving higher-DPS wounds intact.",
+                order: 53,
+                isAdminOnly: true
+            );
+
+            BleedMaxDpsAbsolute = Bind(
+                config,
+                "5 - Stagger & Physical Triad",
+                "BleedMaxDpsAbsolute",
+                100.0f,
+                "Maximum total bleed damage per second an entity can suffer across all combined bleed slices (default 100.0). Set to 0 to disable absolute cap.",
+                order: 47,
+                acceptableValues: new AcceptableValueRange<float>(0.0f, 10000.0f),
+                isAdminOnly: true
+            );
+
+            BleedMaxDpsMaxHealthRatio = Bind(
+                config,
+                "5 - Stagger & Physical Triad",
+                "BleedMaxDpsMaxHealthRatio",
+                0.05f,
+                "Maximum total bleed damage per second an entity can suffer as a fraction of target's max HP (0.05 = 5% max HP/s). Set to 0 to disable relative cap.",
+                order: 46,
+                acceptableValues: new AcceptableValueRange<float>(0.0f, 1.0f),
                 isAdminOnly: true
             );
 
@@ -363,15 +444,118 @@ namespace VikingLib.Configuration
                 isAdminOnly: true
             );
 
+            CreatureStaggerCoefficient = Bind(
+                config,
+                "5 - Stagger & Physical Triad",
+                "CreatureStaggerCoefficient",
+                6.0f,
+                "Base mathematical formula scaling coefficient (k) for calculating creature poise thresholds from MaxHealth: Poise = k * sqrt(MaxHealth) * MultiplierOffset.",
+                order: 45,
+                acceptableValues: new AcceptableValueRange<float>(2.0f, 15.0f),
+                isAdminOnly: true
+            );
+
             StaggerDurationSeconds = Bind(
                 config,
                 "5 - Stagger & Physical Triad",
                 "StaggerDurationSeconds",
                 5.0f,
                 "Uniform duration in seconds that a staggered creature or player remains stunned / immobilized.",
-                order: 45,
+                order: 44,
                 acceptableValues: new AcceptableValueRange<float>(1.0f, 15.0f),
                 isAdminOnly: true
+            );
+
+            ShieldPoiseRetaliationEnabled = Bind(
+                config,
+                "5 - Stagger & Physical Triad",
+                "ShieldPoiseRetaliationEnabled",
+                true,
+                "If true, blocking attacks with any shield retaliates with poise damage against the attacker (tower shields build up poise reliably over repeated blocks; non-tower shields retaliate modestly on block and burst heavily on parry).",
+                order: 44,
+                isAdminOnly: true
+            );
+
+            ShieldBlockPoiseRatio = Bind(
+                config,
+                "5 - Stagger & Physical Triad",
+                "ShieldBlockPoiseRatio",
+                0.15f,
+                "Ratio of shield block armor converted to baseline retaliatory poise damage when successfully blocking an attack (0.5 = 50% of block power).",
+                order: 43,
+                acceptableValues: new AcceptableValueRange<float>(0.0f, 2.0f),
+                isAdminOnly: true
+            );
+
+            ShieldParryPoiseMultiplier = Bind(
+                config,
+                "5 - Stagger & Physical Triad",
+                "ShieldParryPoiseMultiplier",
+                1.0f,
+                "Multiplier applied to shield block power when executing a timed parry with parry-capable shields (amplified further by the shield's timed block bonus and parry poise stat).",
+                order: 42,
+                acceptableValues: new AcceptableValueRange<float>(1.0f, 10.0f),
+                isAdminOnly: true
+            );
+
+            AugaIntegrationEnabled = Bind(
+                config,
+                "9 - UI & Auga Integration",
+                "AugaIntegrationEnabled",
+                true,
+                "Master switch for Project Auga UI integration. Automatically adapts character stats and dossiers into Auga's layout when Auga is present.",
+                order: 30,
+                isAdminOnly: false
+            );
+
+            AugaPlayerStatsTabEnabled = Bind(
+                config,
+                "9 - UI & Auga Integration",
+                "AugaPlayerStatsTabEnabled",
+                true,
+                "Inject an extended character stats tab directly into Auga's Player/Inventory panel.",
+                order: 29,
+                isAdminOnly: false
+            );
+
+            ShowStatsInAugaCompendium = Bind(
+                config,
+                "9 - UI & Auga Integration",
+                "ShowStatsInAugaCompendium",
+                false,
+                "Whether to also keep the raw Character Stats topic in Auga's Compendium alongside the Player panel tab. False keeps Auga's Compendium clean for dossiers and lore.",
+                order: 27,
+                isAdminOnly: false
+            );
+
+            DossiersInCompendiumEnabled = Bind(
+                config,
+                "9 - UI & Auga Integration",
+                "DossiersInCompendiumEnabled",
+                true,
+                "Integrate Creature Combat Dossiers into the Compendium topics list.",
+                order: 26,
+                isAdminOnly: false
+            );
+
+            DossiersRequireTrophy = Bind(
+                config,
+                "9 - UI & Auga Integration",
+                "DossiersRequireTrophy",
+                true,
+                "If true, creature dossiers only unlock in the Compendium once the player has acquired that creature's trophy or slain it. False reveals all creature dossiers immediately.",
+                order: 25,
+                isAdminOnly: false
+            );
+
+            EnrichAugaBestiary = Bind(
+                config,
+                "9 - UI & Auga Integration",
+                "EnrichAugaBestiary",
+                true,
+                "Enrich Auga's Bestiary stat cards with VikingLib poise thresholds, stagger recovery timers, cleave resistance, and body armor data.",
+                order: 24,
+                isAdminOnly: false
             );
         }
 
@@ -470,5 +654,21 @@ namespace VikingLib.Configuration
         /// Stagger bar rendering is completely disabled.
         /// </summary>
         Off
+    }
+
+    /// <summary>
+    /// Governs the stacking and refresh behavior of bleeding status effect slices.
+    /// </summary>
+    public enum BleedRefreshModel
+    {
+        /// <summary>
+        /// Each bleeding hit adds an independent slice that ticks down concurrently on its own timer.
+        /// </summary>
+        Independent,
+
+        /// <summary>
+        /// An incoming bleed slice refreshes the duration and remaining damage of active slices whose DPS is less than or equal to the incoming slice. Active slices with higher DPS continue ticking down without refresh.
+        /// </summary>
+        SeverityGatedRefresh
     }
 }
