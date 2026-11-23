@@ -254,6 +254,7 @@ namespace VikingLib.Patches
 
                 if (hit != null && ctx.Target == __instance)
                 {
+                    float currentPoise = Combat.Stagger.StaggerManager.GetCurrentPoise(__instance);
                     if (brokePoise)
                     {
                         ctx.CausedStagger = true;
@@ -262,9 +263,33 @@ namespace VikingLib.Patches
                     }
                     else
                     {
-                        float currentPoise = Combat.Stagger.StaggerManager.GetCurrentPoise(__instance);
                         ctx.Trace?.RecordStep(DamagePhase.PostHitProcs, "Poise Damage",
                             $"Inflicted {poiseAmount:F1} Poise damage ({currentPoise:F1}/{threshold:F1} [{(currentPoise / threshold):P0}])", poiseAmount);
+                    }
+
+                    if (ctx.Trace != null)
+                    {
+                        var poiseRec = ctx.PoiseRecord ?? new Combat.Telemetry.PoiseTraceRecord();
+                        poiseRec.TargetName = targetName;
+                        poiseRec.EffectiveThreshold = threshold;
+                        poiseRec.CurrentPoise = currentPoise;
+                        poiseRec.BrokePoise = brokePoise;
+                        poiseRec.FinalPoiseDamage = poiseAmount;
+
+                        float basePoise = hit.m_damage.m_blunt;
+                        bool isEnemyAttacker = attacker == null || !attacker.IsPlayer();
+                        if (isEnemyAttacker && ModConfig.EnemyPhysicalInflictsStagger.Value)
+                        {
+                            basePoise = hit.m_damage.GetTotalPhysicalDamage();
+                        }
+                        else
+                        {
+                            if (!ModConfig.EnableSlashBleed.Value) basePoise += hit.m_damage.m_slash;
+                            if (!ModConfig.EnablePiercePrecision.Value) basePoise += hit.m_damage.m_pierce;
+                        }
+                        poiseRec.BasePoiseDamage = basePoise;
+
+                        ctx.Trace.RecordPoise(poiseRec);
                     }
                 }
                 else if (hit == null)

@@ -57,6 +57,15 @@ namespace VikingLib.Configuration
         public static ConfigEntry<bool> DossiersRequireTrophy { get; private set; } = null!;
         public static ConfigEntry<bool> EnrichAugaBestiary { get; private set; } = null!;
 
+        // 10 - VikingHub UI
+        public static ConfigEntry<HubThemePreset> HubTheme { get; private set; } = null!;
+        public static ConfigEntry<KeyboardShortcut> HubToggleHotkey { get; private set; } = null!;
+        public static ConfigEntry<bool> EnableBackdropBlur { get; private set; } = null!;
+        public static ConfigEntry<bool> PauseInSingleplayer { get; private set; } = null!;
+        public static ConfigEntry<HubFontPreset> HubFont { get; private set; } = null!;
+        public static ConfigEntry<bool> EnableLayoutValidator { get; private set; } = null!;
+        public static event System.Action? OnHubAppearanceChanged;
+
         public static void Init(ConfigFile config)
         {
             ModEnabled = Bind(
@@ -557,6 +566,69 @@ namespace VikingLib.Configuration
                 order: 24,
                 isAdminOnly: false
             );
+
+            HubTheme = Bind(
+                config,
+                "10 - VikingHub UI",
+                "HubTheme",
+                HubThemePreset.OakBronze,
+                "Visual theme preset for the unified VikingHub UI. Hot-switches immediately while the Hub is open.",
+                order: 100,
+                isAdminOnly: false
+            );
+
+            HubToggleHotkey = Bind(
+                config,
+                "10 - VikingHub UI",
+                "HubToggleHotkey",
+                new KeyboardShortcut(KeyCode.K),
+                "Direct hotkey to toggle the unified VikingHub UI in-game.",
+                order: 95,
+                isAdminOnly: false
+            );
+
+            EnableBackdropBlur = Bind(
+                config,
+                "10 - VikingHub UI",
+                "EnableBackdropBlur",
+                true,
+                "Capture and softly blur the game world behind the VikingHub UI when opened.",
+                order: 92,
+                isAdminOnly: false
+            );
+
+            PauseInSingleplayer = Bind(
+                config,
+                "10 - VikingHub UI",
+                "PauseInSingleplayer",
+                true,
+                "Pause the game in singleplayer while the VikingHub UI is open. Multiplayer sessions continue running normally.",
+                order: 91,
+                isAdminOnly: false
+            );
+
+            HubFont = Bind(
+                config,
+                "10 - VikingHub UI",
+                "HubFont",
+                HubFontPreset.Averia,
+                "Typography font used across VikingHub UI panels. Defaults to Valheim's native Averia TMP font; hot-switches immediately.",
+                order: 90,
+                isAdminOnly: false
+            );
+
+            EnableLayoutValidator = Bind(
+                config,
+                "10 - VikingHub UI",
+                "EnableLayoutValidator",
+                false,
+                "Developer diagnostic toggle: inspects built RectTransforms after Hub layout rebuilds and logs warnings for 0x0 collapses, sibling overlaps, or truncated TMP_Text.",
+                order: 80,
+                isAdminOnly: false
+            );
+
+            HubTheme.SettingChanged += (_, _) => OnHubAppearanceChanged?.Invoke();
+            HubFont.SettingChanged += (_, _) => OnHubAppearanceChanged?.Invoke();
         }
 
         private static ConfigEntry<T> Bind<T>(
@@ -670,5 +742,37 @@ namespace VikingLib.Configuration
         /// An incoming bleed slice refreshes the duration and remaining damage of active slices whose DPS is less than or equal to the incoming slice. Active slices with higher DPS continue ticking down without refresh.
         /// </summary>
         SeverityGatedRefresh
+    }
+
+    /// <summary>
+    /// Visual theme preset for the unified VikingHub UI.
+    /// </summary>
+    public enum HubThemePreset
+    {
+        /// <summary>
+        /// Carved Oak &amp; Hammered Bronze theme backed by embedded 9-slice sprites.
+        /// </summary>
+        OakBronze,
+
+        /// <summary>
+        /// Clean minimal flat dark-slate theme for rapid structural prototyping.
+        /// </summary>
+        BasicPrototype
+    }
+
+    /// <summary>
+    /// Font preset for the unified VikingHub UI.
+    /// </summary>
+    public enum HubFontPreset
+    {
+        /// <summary>
+        /// Valheim's native Averia Serif Libre TMP font.
+        /// </summary>
+        Averia,
+
+        /// <summary>
+        /// Clean sans-serif TMP fallback (LiberationSans / TMP default).
+        /// </summary>
+        LiberationSans
     }
 }

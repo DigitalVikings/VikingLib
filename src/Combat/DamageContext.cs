@@ -53,6 +53,11 @@ namespace VikingLib.Combat
         /// </summary>
         public bool CausedStagger { get; internal set; }
 
+        /// <summary>
+        /// Holds poise and stagger diagnostic information for combat telemetry.
+        /// </summary>
+        public PoiseTraceRecord? PoiseRecord { get; set; }
+
         public EntityDefenseData Defense { get; set; }
         public DamageTrace? Trace { get; }
 

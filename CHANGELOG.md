@@ -2,6 +2,19 @@
 
 All notable changes to **VikingLib** will be documented in this file.
 
+## [0.4.0] - 2026-11-23
+
+### Added
+- **Unified VikingHub Interface**: Introduced the centralized VikingHub window with a live **Stats** tab, category filtering, and shared visual theming for DigitalVikings mods.
+- **Modular Food Modifier Pipeline**: Added a clean food stat adjustment system enabling compatible mods to modify meal Health, Stamina, Eitr, and duration values safely.
+- **Combat Damage Telemetry**: Added structured per-phase damage tracing to help diagnose combat modifiers and mitigation calculations.
+
+### Changed
+- **Configuration & Glossary Polish**: Refined configuration descriptions, character stat glossary formatting, and Project Auga UI/tooltip integration.
+
+### Fixed
+- **Weapon Tooltips & Attack Profiles**: Improved item tooltip rendering and secondary attack profile discovery.
+
 ## [0.3.0] - 2026-11-03
 
 ### Added

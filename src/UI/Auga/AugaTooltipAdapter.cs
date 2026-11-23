@@ -71,7 +71,38 @@ namespace VikingLib.UI.Auga
         /// </summary>
         public static Tuple<string, string> PreprocessItemStat(ItemDrop.ItemData item, string label, string value)
         {
-            if (item?.m_shared == null || !TooltipEngine.IsWeaponOrTool(item))
+            if (item?.m_shared == null)
+            {
+                return new Tuple<string, string>(label, value);
+            }
+
+            // Food base stat modifiers (non-destructive IFoodBaseModifier support for Auga tooltips)
+            if (FoodModifierRegistry.HasModifiers &&
+                (item.m_shared.m_food > 0f || item.m_shared.m_foodStamina > 0f || item.m_shared.m_foodEitr > 0f || item.m_shared.m_foodRegen > 0f))
+            {
+                if (label == "$item_food_health" || label == "$item_food_stamina" || label == "$item_food_eitr" || label == "$item_food_regen")
+                {
+                    FoodModifierRegistry.EvaluateBaseValues(item, out float modHp, out float modStam, out float modEitr, out float modRegen);
+                    if (label == "$item_food_health" && item.m_shared.m_food > 0f && Mathf.Abs(modHp - item.m_shared.m_food) > 0.01f)
+                    {
+                        return Tuple.Create(label, Patches.ItemTooltipPatch.FormatFoodValue(modHp));
+                    }
+                    if (label == "$item_food_stamina" && item.m_shared.m_foodStamina > 0f && Mathf.Abs(modStam - item.m_shared.m_foodStamina) > 0.01f)
+                    {
+                        return Tuple.Create(label, Patches.ItemTooltipPatch.FormatFoodValue(modStam));
+                    }
+                    if (label == "$item_food_eitr" && item.m_shared.m_foodEitr > 0f && Mathf.Abs(modEitr - item.m_shared.m_foodEitr) > 0.01f)
+                    {
+                        return Tuple.Create(label, Patches.ItemTooltipPatch.FormatFoodValue(modEitr));
+                    }
+                    if (label == "$item_food_regen" && item.m_shared.m_foodRegen > 0f && Mathf.Abs(modRegen - item.m_shared.m_foodRegen) > 0.01f)
+                    {
+                        return Tuple.Create(label, $"{Patches.ItemTooltipPatch.FormatFoodValue(modRegen)} hp/tick");
+                    }
+                }
+            }
+
+            if (!TooltipEngine.IsWeaponOrTool(item))
             {
                 return new Tuple<string, string>(label, value);
             }

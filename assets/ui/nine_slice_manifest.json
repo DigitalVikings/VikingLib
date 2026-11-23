@@ -1,0 +1,134 @@
+{
+  "panel_outer.png": {
+    "size": [
+      256,
+      256
+    ],
+    "border": [
+      28,
+      28,
+      28,
+      28
+    ]
+  },
+  "card_bg.png": {
+    "size": [
+      128,
+      128
+    ],
+    "border": [
+      18,
+      18,
+      18,
+      18
+    ]
+  },
+  "card_selected.png": {
+    "size": [
+      128,
+      128
+    ],
+    "border": [
+      18,
+      18,
+      18,
+      18
+    ]
+  },
+  "tab_active.png": {
+    "size": [
+      128,
+      48
+    ],
+    "border": [
+      14,
+      14,
+      14,
+      14
+    ]
+  },
+  "tab_inactive.png": {
+    "size": [
+      128,
+      48
+    ],
+    "border": [
+      14,
+      14,
+      14,
+      14
+    ]
+  },
+  "button_bg.png": {
+    "size": [
+      128,
+      48
+    ],
+    "border": [
+      12,
+      12,
+      12,
+      12
+    ]
+  },
+  "bar_track.png": {
+    "size": [
+      128,
+      24
+    ],
+    "border": [
+      8,
+      8,
+      8,
+      8
+    ]
+  },
+  "bar_fill.png": {
+    "size": [
+      64,
+      24
+    ],
+    "border": [
+      6,
+      6,
+      6,
+      6
+    ]
+  },
+  "badge_bg.png": {
+    "size": [
+      64,
+      32
+    ],
+    "border": [
+      10,
+      10,
+      10,
+      10
+    ]
+  },
+  "search_bg.png": {
+    "size": [
+      128,
+      40
+    ],
+    "border": [
+      10,
+      10,
+      10,
+      10
+    ]
+  },
+  "divider.png": {
+    "size": [
+      128,
+      6
+    ],
+    "border": [
+      16,
+      0,
+      16,
+      0
+    ]
+  }
+}

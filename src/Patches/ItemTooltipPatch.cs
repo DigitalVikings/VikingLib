@@ -57,6 +57,15 @@ namespace VikingLib.Patches
 
             if (item?.m_shared != null && (item.m_shared.m_food > 0f || item.m_shared.m_foodStamina > 0f || item.m_shared.m_foodEitr > 0f))
             {
+                if (ModConfig.ModEnabled.Value && FoodModifierRegistry.HasModifiers && !string.IsNullOrEmpty(__result))
+                {
+                    FoodModifierRegistry.EvaluateBaseValues(item, out float modHp, out float modStam, out float modEitr, out float modRegen);
+                    ReplaceFoodStatLine(ref __result, "$item_food_health", "#ff8080ff", item.m_shared.m_food, modHp);
+                    ReplaceFoodStatLine(ref __result, "$item_food_stamina", "#ffff80ff", item.m_shared.m_foodStamina, modStam);
+                    ReplaceFoodStatLine(ref __result, "$item_food_eitr", "#9090ffff", item.m_shared.m_foodEitr, modEitr);
+                    ReplaceFoodStatLine(ref __result, "$item_food_regen", "orange", item.m_shared.m_foodRegen, modRegen, " hp/tick");
+                }
+
                 var player = Player.m_localPlayer;
                 if (player != null && ModConfig.ModEnabled.Value && ModConfig.EnableCharacterStats.Value && !string.IsNullOrEmpty(__result))
                 {
@@ -198,6 +207,44 @@ namespace VikingLib.Patches
         public static void PostfixInventoryGuiHide()
         {
             ModConfig.IsTooltipToggleActive = false;
+        }
+
+        private static void ReplaceFoodStatLine(
+            ref string tooltip,
+            string token,
+            string colorTag,
+            float vanillaValue,
+            float modifiedValue,
+            string suffix = "")
+        {
+            if (vanillaValue <= 0f || Mathf.Abs(modifiedValue - vanillaValue) <= 0.01f) return;
+
+            string modifiedStr = FormatFoodValue(modifiedValue);
+            string oldTokenLine = $"{token}: <color={colorTag}>{vanillaValue}{suffix}</color>";
+            string newTokenLine = $"{token}: <color={colorTag}>{modifiedStr}{suffix}</color>";
+
+            if (tooltip.Contains(oldTokenLine))
+            {
+                tooltip = tooltip.Replace(oldTokenLine, newTokenLine);
+                return;
+            }
+
+            if (Localization.instance != null)
+            {
+                string localizedToken = Localization.instance.Localize(token);
+                string oldLocLine = $"{localizedToken}: <color={colorTag}>{vanillaValue}{suffix}</color>";
+                string newLocLine = $"{localizedToken}: <color={colorTag}>{modifiedStr}{suffix}</color>";
+                if (tooltip.Contains(oldLocLine))
+                {
+                    tooltip = tooltip.Replace(oldLocLine, newLocLine);
+                }
+            }
+        }
+
+        internal static string FormatFoodValue(float value)
+        {
+            float rounded = Mathf.Round(value);
+            return Mathf.Abs(value - rounded) < 0.05f ? rounded.ToString("0") : value.ToString("0.0");
         }
     }
 }

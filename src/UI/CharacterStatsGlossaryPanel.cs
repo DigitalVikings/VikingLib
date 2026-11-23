@@ -8,6 +8,7 @@ using VikingLib.Combat.Defense;
 using VikingLib.Configuration;
 using VikingLib.Patches;
 using VikingLib.Stats;
+using VikingLib.UI.Hub;
 
 namespace VikingLib.UI
 {
@@ -87,6 +88,10 @@ namespace VikingLib.UI
         public static void PostfixUpdateTextsList(TextsDialog __instance)
         {
             if (!ModConfig.ModEnabled.Value || !ModConfig.ShowStatsInGlossary.Value) return;
+
+            // Live Character Stats now reside in the unified VikingHub 'Stats' tab so Hugin's Compendium
+            // stays clean for Lore and Creature Dossiers.
+            if (VikingHubRegistry.HasTab(CharacterStatsHubTab.TabId)) return;
 
             // When Auga is active, stats are natively hosted in the Player sheet tab;
             // skip adding raw stats to Compendium unless explicitly opted in.
@@ -571,7 +576,7 @@ namespace VikingLib.UI
             return sb.ToString();
         }
 
-        private static void AppendVelocityStatLine(StringBuilder sb, Player player, CharacterStatType statType, string label, float baseVelocity)
+        internal static void AppendVelocityStatLine(StringBuilder sb, Player player, CharacterStatType statType, string label, float baseVelocity)
         {
             var trace = CharacterStatManager.GetTrace(player, statType);
             float finalVelocity = baseVelocity * trace.FinalValue;
@@ -611,13 +616,13 @@ namespace VikingLib.UI
             }
         }
 
-        private static void AppendStatLine(StringBuilder sb, Player player, CharacterStatType statType, string label, string unit)
+        internal static void AppendStatLine(StringBuilder sb, Player player, CharacterStatType statType, string label, string unit)
         {
             var trace = CharacterStatManager.GetTrace(player, statType);
             AppendStatLineWithTrace(sb, trace, label, unit);
         }
 
-        private static void AppendStatLineIfModified(StringBuilder sb, Player player, CharacterStatType statType, string label, string unit, float baseline, string indent = "")
+        internal static void AppendStatLineIfModified(StringBuilder sb, Player player, CharacterStatType statType, string label, string unit, float baseline, string indent = "")
         {
             var trace = CharacterStatManager.GetTrace(player, statType);
             bool hasModifiers = trace.FlatModifiers.Count > 0 || trace.IncreasedModifiers.Count > 0 || trace.Multipliers.Count > 0;
@@ -629,7 +634,7 @@ namespace VikingLib.UI
             AppendStatLineWithTrace(sb, trace, label, unit, indent);
         }
 
-        private static void AppendStatLineWithTrace(StringBuilder sb, StatTrace trace, string label, string unit, string indent = "")
+        internal static void AppendStatLineWithTrace(StringBuilder sb, StatTrace trace, string label, string unit, string indent = "")
         {
             float finalVal = trace.FinalValue;
             bool isEfficiency = IsEfficiencyStat(trace.StatType);
@@ -697,7 +702,7 @@ namespace VikingLib.UI
 
         private static bool IsEfficiencyStat(CharacterStatType statType) => CharacterStatManager.IsEfficiencyStat(statType);
 
-        private static List<string> GetResistanceSources(Player player, DamageType type)
+        internal static List<string> GetResistanceSources(Player player, DamageType type)
         {
             var sources = new List<string>();
             var hitType = ToHitDataType(type);
@@ -755,6 +760,74 @@ namespace VikingLib.UI
             }
 
             return sources;
+        }
+
+        /// <summary>
+        /// Evaluates all registered custom categories (from downstream mods like RestedRites and VikingSkills)
+        /// into non-empty (Title, FormattedBody) pairs for rendering inside <see cref="CharacterStatsHubTab"/>.
+        /// </summary>
+        internal static List<(string Title, string Body)> EvaluateCustomCategoryCards(Player player)
+        {
+            var results = new List<(string Title, string Body)>();
+            if (player == null || _customCategories.Count == 0) return results;
+
+            for (int i = 0; i < _customCategories.Count; i++)
+            {
+                var cat = _customCategories[i];
+                try
+                {
+                    var rows = cat.Provider(player);
+                    if (rows == null) continue;
+
+                    var catSb = new StringBuilder();
+                    foreach (var (lbl, val) in rows)
+                    {
+                        if (string.IsNullOrWhiteSpace(lbl)) continue;
+
+                        if (string.IsNullOrEmpty(val))
+                        {
+                            catSb.AppendLine(lbl);
+                        }
+                        else
+                        {
+                            catSb.AppendLine($"• <b>{lbl}</b>: <color={VikingHubTheme.HexGold}>{val}</color>");
+                        }
+                    }
+
+                    string body = catSb.ToString().TrimEnd();
+                    if (!string.IsNullOrEmpty(body))
+                    {
+                        results.Add((cat.CategoryTitle, body));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    VikingLibPlugin.Log?.LogWarning($"Error rendering custom stats category '{cat.CategoryTitle}': {ex.Message}");
+                }
+            }
+
+            return results;
+        }
+
+        /// <summary>
+        /// Invokes <see cref="OnFormatCustomSections"/> (used by downstream mods such as VikingClimate)
+        /// and returns the formatted string for display inside <see cref="CharacterStatsHubTab"/>.
+        /// </summary>
+        internal static string EvaluateCustomSectionsText(Player player)
+        {
+            if (player == null || OnFormatCustomSections == null) return string.Empty;
+
+            var sb = new StringBuilder();
+            try
+            {
+                OnFormatCustomSections.Invoke(player, sb);
+            }
+            catch (Exception ex)
+            {
+                VikingLibPlugin.Log?.LogError($"Error in custom sections hook: {ex}");
+            }
+
+            return sb.ToString().Trim();
         }
 
         private static HitData.DamageType ToHitDataType(DamageType type) => type switch

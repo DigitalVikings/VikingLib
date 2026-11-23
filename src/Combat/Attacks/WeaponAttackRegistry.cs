@@ -234,8 +234,9 @@ namespace VikingLib.Combat.Attacks
             var atgeirProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 1.0f, primaryCleave: 0.375f, secondaryCleave: 1.0f);
             _registeredProfiles["category_atgeir"] = atgeirProfile;
 
-            // Battleaxes (2H Axes): 3-hit combo (1.0x, 1.0x, 2.0x finisher), secondary 0.5x jab (with 4.0x stagger)
+            // Battleaxes (2H Axes): 3-hit combo (1.0x, 1.0x, 2.0x finisher), secondary 0.5x jab (with 4.0x stagger, 0 chop)
             var battleaxeProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 0.5f, primaryCleave: 0.375f, secondaryCleave: 0.375f);
+            battleaxeProfile.Steps["secondary"].SetMultiplier(DamageType.Chop, 0f);
             _registeredProfiles["category_battleaxe"] = battleaxeProfile;
 
             // 1H Axes: 3-hit combo (1.0x, 1.0x, 2.0x finisher), secondary 1.5x heavy strike

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using TMPro;
@@ -7,6 +8,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using VikingLib.Configuration;
 using VikingLib.UI.Dossiers;
+using VikingLib.UI.Hub;
 
 namespace VikingLib.UI.Auga
 {
@@ -26,8 +28,20 @@ namespace VikingLib.UI.Auga
 
         public static void Init(Harmony harmony)
         {
-            if (!ModConfig.ModEnabled.Value || !ModConfig.AugaIntegrationEnabled.Value) return;
+            if (!ModConfig.ModEnabled.Value) return;
             if (!global::Auga.API.IsLoaded()) return;
+
+            // Exclude VikingLib's handcrafted VikingHub UI from Auga's aggressive AutoRestyle
+            try
+            {
+                global::Auga.API.AutoRestyle_Exclude(VikingLibPlugin.ModGuid);
+            }
+            catch (Exception ex)
+            {
+                VikingLibPlugin.Log?.LogWarning($"[Auga Bridge] AutoRestyle_Exclude failed: {ex.Message}");
+            }
+
+            if (!ModConfig.AugaIntegrationEnabled.Value) return;
 
             ApplyDynamicAugaPatches(harmony);
             AugaTooltipAdapter.Init();
@@ -56,6 +70,95 @@ namespace VikingLib.UI.Auga
             {
                 VikingLibPlugin.Log?.LogWarning($"[Auga Bridge] Failed to hook Auga Bestiary: {ex.Message}");
             }
+
+            try
+            {
+                var tabControllerType = AccessTools.TypeByName("AugaUnity.AugaTabController");
+                if (tabControllerType != null)
+                {
+                    var selectTabMethod = AccessTools.Method(tabControllerType, "SelectTab", new[] { typeof(int) });
+                    if (selectTabMethod != null)
+                    {
+                        var prefixMethod = AccessTools.Method(typeof(AugaUIBridge), nameof(OnAugaSelectTab_Prefix));
+                        var hm = new HarmonyMethod(prefixMethod) { priority = Priority.Low };
+                        harmony.Patch(selectTabMethod, prefix: hm);
+                        VikingLibPlugin.Log?.LogInfo("[Auga Bridge] Successfully hooked AugaTabController.SelectTab for VikingHub Skills tab integration.");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                VikingLibPlugin.Log?.LogWarning($"[Auga Bridge] Failed to hook AugaTabController.SelectTab: {ex.Message}");
+            }
+        }
+
+        private static bool OnAugaSelectTab_Prefix(object __instance, int index, bool __runOriginal)
+        {
+            if (!__runOriginal || !ModConfig.ModEnabled.Value || !VikingHubRegistry.HasTabs || Player.m_localPlayer == null)
+            {
+                return true;
+            }
+
+            try
+            {
+                var traverse = Traverse.Create(__instance);
+                var tabContents = traverse.Field("TabContents").GetValue<List<GameObject>>();
+                if (tabContents == null || index < 0 || index >= tabContents.Count)
+                {
+                    return true;
+                }
+
+                GameObject content = tabContents[index];
+                bool isSkillsTab = false;
+
+                if (content != null)
+                {
+                    if (content.name.IndexOf("skill", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        content.GetComponent("SkillsPanelController") != null ||
+                        content.GetComponent<SkillsDialog>() != null)
+                    {
+                        isSkillsTab = true;
+                    }
+                }
+
+                if (!isSkillsTab)
+                {
+                    var tabButtons = traverse.Field("TabButtons").GetValue<IList>();
+                    if (tabButtons != null && index >= 0 && index < tabButtons.Count &&
+                        tabButtons[index] is Component btnComp &&
+                        btnComp.gameObject.name.IndexOf("skill", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        isSkillsTab = true;
+                    }
+                }
+
+                if (!isSkillsTab)
+                {
+                    var tabTitles = traverse.Field("TabTitles").GetValue<IList>();
+                    if (tabTitles != null && index >= 0 && index < tabTitles.Count &&
+                        tabTitles[index] is TMP_Text tmp)
+                    {
+                        string titleText = tmp.text ?? string.Empty;
+                        if (titleText.IndexOf("skill", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            titleText.IndexOf("$inventory_skills", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            isSkillsTab = true;
+                        }
+                    }
+                }
+
+                if (isSkillsTab)
+                {
+                    VikingHubRegistry.OpenHubFromInventory();
+                    return false;
+                }
+            }
+            catch (Exception ex)
+            {
+                VikingLibPlugin.Log?.LogWarning($"[Auga Bridge] Error in OnAugaSelectTab_Prefix: {ex.Message}");
+            }
+
+            return true;
         }
 
         [HarmonyPatch(typeof(InventoryGui), "Awake")]

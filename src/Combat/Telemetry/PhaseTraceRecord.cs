@@ -53,4 +53,30 @@ namespace VikingLib.Combat.Telemetry
 
         public bool HasMitigation => HasArmorMitigation || ArmorReduction > 0.01f || System.Math.Abs(ResistanceMultiplier - 1.0f) > 0.001f;
     }
+
+    /// <summary>
+    /// Holds structured 3-tier modification records and target meter state for poise damage.
+    /// </summary>
+    public class PoiseTraceRecord
+    {
+        public float BasePoiseDamage { get; set; }
+        public float FinalPoiseDamage { get; set; }
+
+        // Tier Breakdown
+        public float FlatSum { get; set; }
+        public List<string> FlatSources { get; } = new();
+        public float IncreasedSum { get; set; }
+        public List<string> IncreasedSources { get; } = new();
+        public float MultiplierProduct { get; set; } = 1f;
+        public List<string> MultiplierSources { get; } = new();
+
+        // Target Poise Meter State
+        public float EffectiveThreshold { get; set; }
+        public float PreviousPoise { get; set; }
+        public float CurrentPoise { get; set; }
+        public bool BrokePoise { get; set; }
+        public string TargetName { get; set; } = string.Empty;
+
+        public bool HasModifiers => FlatSources.Count > 0 || IncreasedSources.Count > 0 || MultiplierSources.Count > 0;
+    }
 }

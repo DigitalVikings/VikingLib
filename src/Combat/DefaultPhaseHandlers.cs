@@ -5,6 +5,7 @@ using UnityEngine;
 using VikingLib.Combat.Attacks;
 using VikingLib.Combat.Cleave;
 using VikingLib.Combat.Roll;
+using VikingLib.Combat.Telemetry;
 using VikingLib.Configuration;
 using VikingLib.Stats;
 
@@ -311,7 +312,7 @@ namespace VikingLib.Combat
                 // Only log and scale Stagger Power if:
                 // 1. Target is a Character (environmental targets, trees, rocks, pieces cannot build poise/stagger).
                 // 2. The hit can actually build poise/stagger: either the hit deals Blunt damage, or the attacker is a monster with EnemyPhysicalInflictsStagger active.
-                if (ctx.Target != null && ctx.Target is Character)
+                if (ctx.Target != null && ctx.Target is Character targetChar)
                 {
                     float bluntDmg = ctx.GetDamage(DamageType.Blunt);
                     bool isMonsterWithPhysStagger = ctx.Attacker != null && !ctx.Attacker.IsPlayer() && Configuration.ModConfig.EnemyPhysicalInflictsStagger.Value;
@@ -319,12 +320,49 @@ namespace VikingLib.Combat
 
                     if (canBuildPoise)
                     {
+                        var poiseRec = new PoiseTraceRecord
+                        {
+                            TargetName = targetChar.GetHoverName(),
+                            EffectiveThreshold = Combat.Stagger.StaggerManager.GetEffectiveThreshold(targetChar),
+                            PreviousPoise = Combat.Stagger.StaggerManager.GetCurrentPoise(targetChar)
+                        };
+
+                        if (ctx.Attacker != null)
+                        {
+                            var stagTrace = CharacterStatManager.GetTrace(ctx.Attacker, CharacterStatType.StaggerDamage);
+                            foreach (var flat in stagTrace.FlatModifiers)
+                            {
+                                poiseRec.FlatSum += flat.Value;
+                                poiseRec.FlatSources.Add($"+{flat.Value:F1} ('{flat.Source}')");
+                            }
+                            foreach (var inc in stagTrace.IncreasedModifiers)
+                            {
+                                poiseRec.IncreasedSum += inc.Value;
+                                poiseRec.IncreasedSources.Add($"+{inc.Value * 100:F0}% ('{inc.Source}')");
+                            }
+                            foreach (var mult in stagTrace.Multipliers)
+                            {
+                                poiseRec.MultiplierProduct *= mult.Value;
+                                poiseRec.MultiplierSources.Add($"x{mult.Value:F2} ('{mult.Source}')");
+                            }
+                        }
+
+                        // Native attack secondary or weapon trait multiplier
+                        if (ctx.Hit.m_staggerMultiplier > 0f && Math.Abs(ctx.Hit.m_staggerMultiplier - 1.0f) > 0.001f)
+                        {
+                            poiseRec.MultiplierProduct *= ctx.Hit.m_staggerMultiplier;
+                            string srcName = !string.IsNullOrEmpty(ctx.Trace?.WeaponName) ? ctx.Trace.WeaponName : "Weapon";
+                            if (!string.IsNullOrEmpty(ctx.Trace?.AttackDisplayName)) srcName += $" [{ctx.Trace.AttackDisplayName}]";
+                            poiseRec.MultiplierSources.Add($"x{ctx.Hit.m_staggerMultiplier:F2} ('{srcName} Base Multiplier')");
+                        }
+
                         float staggerPower = CharacterStatManager.GetStat(ctx.Attacker, CharacterStatType.StaggerDamage);
                         if (Mathf.Abs(staggerPower - 1f) > 0.001f)
                         {
                             ctx.Hit.m_staggerMultiplier *= staggerPower;
-                            ctx.Trace?.RecordStep(DamagePhase.AttackerModifiers, "Stagger Power", $"Poise damage scaled by {staggerPower:F2}x (Total: {ctx.Hit.m_staggerMultiplier:F2}x)", staggerPower);
                         }
+
+                        ctx.PoiseRecord = poiseRec;
                     }
                 }
 

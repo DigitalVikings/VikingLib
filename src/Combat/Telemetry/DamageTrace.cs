@@ -39,6 +39,7 @@ namespace VikingLib.Combat.Telemetry
         public List<TierRecord> AttackerTierRecords { get; } = new();
         public List<MitigationRecord> MitigationRecords { get; } = new();
         public List<TraceStep> GenericSteps { get; } = new();
+        public PoiseTraceRecord? PoiseRecord { get; set; }
 
         public DamageTrace(string attackerName, string targetName, HitData.DamageTypes initialDamage)
         {
@@ -63,6 +64,11 @@ namespace VikingLib.Combat.Telemetry
         public void RecordMitigation(MitigationRecord record)
         {
             MitigationRecords.Add(record);
+        }
+
+        public void RecordPoise(PoiseTraceRecord record)
+        {
+            PoiseRecord = record;
         }
 
         /// <summary>
@@ -280,6 +286,12 @@ namespace VikingLib.Combat.Telemetry
                 }
             }
 
+            // Stagger / Poise 3-Tier Breakdown
+            if (PoiseRecord != null)
+            {
+                FormatPoiseTree(sb, PoiseRecord);
+            }
+
             // Final Damage Dealt line
             sb.AppendLine($"└── Final Damage Dealt: {FormatDamageTypes(FinalDamage)}");
             return sb.ToString();
@@ -364,6 +376,11 @@ namespace VikingLib.Combat.Telemetry
                 {
                     sb.AppendLine($"├── Phase 5: PostHitProcs [{step.Source}] {step.Operation}");
                 }
+            }
+
+            if (PoiseRecord != null)
+            {
+                FormatPoiseCompact(sb, PoiseRecord);
             }
 
             sb.AppendLine($"└── Final: {FormatDamageTypes(FinalDamage)}");
@@ -473,6 +490,12 @@ namespace VikingLib.Combat.Telemetry
                     }
                     sb.AppendLine("------------------------------------------------------------------------------");
                 }
+            }
+
+            if (PoiseRecord != null)
+            {
+                FormatPoiseAudit(sb, PoiseRecord);
+                sb.AppendLine("------------------------------------------------------------------------------");
             }
 
             sb.AppendLine("------------------------------------------------------------------------------");
@@ -591,6 +614,130 @@ namespace VikingLib.Combat.Telemetry
                     ? $", Scaled AC: {mit.ScaledPiecewiseArmor:F1} ({mit.ArmorEfficiency * 100:F0}% eff)"
                     : "";
                 return $"  [Armor: Piecewise]  -{mit.ArmorReduction:F1} from Armor ({mit.ArmorValue:F1} AC{penText}{scaledText}, Branch: {branch})";
+            }
+        }
+
+        #endregion
+
+        #region Poise Formatting Helpers
+
+        private static void FormatPoiseTree(StringBuilder sb, PoiseTraceRecord rec)
+        {
+            float delta = rec.FinalPoiseDamage - rec.BasePoiseDamage;
+            string sign = delta >= 0 ? "+" : "";
+            sb.AppendLine($"├── Poise & Stagger Breakdown: {rec.BasePoiseDamage:F1} -> {rec.FinalPoiseDamage:F1} ({sign}{delta:F1})");
+
+            var activeTiers = new List<Action<bool>>();
+
+            if (rec.FlatSources.Count > 0)
+            {
+                activeTiers.Add(isLast =>
+                {
+                    string tBranch = isLast ? "└──" : "├──";
+                    string sign = rec.FlatSum >= 0 ? "+" : "";
+                    sb.AppendLine($"│   {tBranch} Tier 1 (Flat Poise: {sign}{rec.FlatSum:F1}):");
+                    for (int s = 0; s < rec.FlatSources.Count; s++)
+                    {
+                        string sBranch = (s == rec.FlatSources.Count - 1) ? "└──" : "├──";
+                        string ind = isLast ? "    " : "│   ";
+                        sb.AppendLine($"│   {ind}{sBranch} {rec.FlatSources[s]}");
+                    }
+                });
+            }
+
+            if (rec.IncreasedSources.Count > 0)
+            {
+                activeTiers.Add(isLast =>
+                {
+                    string tBranch = isLast ? "└──" : "├──";
+                    string sign = rec.IncreasedSum >= 0 ? "+" : "";
+                    sb.AppendLine($"│   {tBranch} Tier 2 (Increased Stagger Power: {sign}{rec.IncreasedSum * 100:F0}%):");
+                    for (int s = 0; s < rec.IncreasedSources.Count; s++)
+                    {
+                        string sBranch = (s == rec.IncreasedSources.Count - 1) ? "└──" : "├──";
+                        string ind = isLast ? "    " : "│   ";
+                        sb.AppendLine($"│   {ind}{sBranch} {rec.IncreasedSources[s]}");
+                    }
+                });
+            }
+
+            if (rec.MultiplierSources.Count > 0)
+            {
+                activeTiers.Add(isLast =>
+                {
+                    string tBranch = isLast ? "└──" : "├──";
+                    sb.AppendLine($"│   {tBranch} Tier 3 (Stagger Multipliers: x{rec.MultiplierProduct:F2}):");
+                    for (int s = 0; s < rec.MultiplierSources.Count; s++)
+                    {
+                        string sBranch = (s == rec.MultiplierSources.Count - 1) ? "└──" : "├──";
+                        string ind = isLast ? "    " : "│   ";
+                        sb.AppendLine($"│   {ind}{sBranch} {rec.MultiplierSources[s]}");
+                    }
+                });
+            }
+
+            // Target meter state line
+            activeTiers.Add(isLast =>
+            {
+                string tBranch = isLast ? "└──" : "├──";
+                if (rec.BrokePoise)
+                {
+                    sb.AppendLine($"│   {tBranch} Target Poise Meter: {rec.EffectiveThreshold:F1}/{rec.EffectiveThreshold:F1} (100%) -> GUARD BROKEN / STAGGERED ({rec.TargetName})");
+                }
+                else
+                {
+                    float pct = rec.EffectiveThreshold > 0.001f ? (rec.CurrentPoise / rec.EffectiveThreshold) * 100f : 0f;
+                    sb.AppendLine($"│   {tBranch} Target Poise Meter: {rec.CurrentPoise:F1}/{rec.EffectiveThreshold:F1} ({pct:F0}%) on {rec.TargetName}");
+                }
+            });
+
+            for (int t = 0; t < activeTiers.Count; t++)
+            {
+                activeTiers[t](t == activeTiers.Count - 1);
+            }
+        }
+
+        private static void FormatPoiseCompact(StringBuilder sb, PoiseTraceRecord rec)
+        {
+            sb.AppendLine($"├── Poise Breakdown: {rec.BasePoiseDamage:F1} -> {rec.FinalPoiseDamage:F1}");
+            if (rec.FlatSources.Count > 0)
+                sb.AppendLine($"│   ├── [Tier 1: Flat {rec.FlatSum:+0.0;-0.0}] {string.Join(", ", rec.FlatSources)}");
+            if (rec.IncreasedSources.Count > 0)
+                sb.AppendLine($"│   ├── [Tier 2: Inc +{rec.IncreasedSum * 100:F0}%] {string.Join(", ", rec.IncreasedSources)}");
+            if (rec.MultiplierSources.Count > 0)
+                sb.AppendLine($"│   ├── [Tier 3: Mult x{rec.MultiplierProduct:F2}] {string.Join(", ", rec.MultiplierSources)}");
+
+            if (rec.BrokePoise)
+            {
+                sb.AppendLine($"│   └── [Poise Meter] {rec.EffectiveThreshold:F1}/{rec.EffectiveThreshold:F1} (100%) -> STAGGERED ({rec.TargetName})");
+            }
+            else
+            {
+                float pct = rec.EffectiveThreshold > 0.001f ? (rec.CurrentPoise / rec.EffectiveThreshold) * 100f : 0f;
+                sb.AppendLine($"│   └── [Poise Meter] {rec.CurrentPoise:F1}/{rec.EffectiveThreshold:F1} ({pct:F0}%) ({rec.TargetName})");
+            }
+        }
+
+        private static void FormatPoiseAudit(StringBuilder sb, PoiseTraceRecord rec)
+        {
+            sb.AppendLine("POISE & STAGGER BREAKDOWN:");
+            sb.AppendLine($"  [Eligible Base]   {rec.BasePoiseDamage:F1} Poise (from Blunt/Physical)");
+            if (rec.FlatSources.Count > 0)
+                sb.AppendLine($"  [Tier 1: Flat]    +{rec.FlatSum:F1} ({string.Join(", ", rec.FlatSources)})");
+            if (rec.IncreasedSources.Count > 0)
+                sb.AppendLine($"  [Tier 2: Inc %]   +{rec.IncreasedSum * 100:F0}% ({string.Join(", ", rec.IncreasedSources)})");
+            if (rec.MultiplierSources.Count > 0)
+                sb.AppendLine($"  [Tier 3: Mult]    x{rec.MultiplierProduct:F2} ({string.Join(", ", rec.MultiplierSources)})");
+            sb.AppendLine($"  [Inflicted Poise] = {rec.FinalPoiseDamage:F1}");
+
+            if (rec.BrokePoise)
+            {
+                sb.AppendLine($"  [Target Poise]    {rec.EffectiveThreshold:F1}/{rec.EffectiveThreshold:F1} (100%) -> GUARD BROKEN / STAGGERED ({rec.TargetName})");
+            }
+            else
+            {
+                float pct = rec.EffectiveThreshold > 0.001f ? (rec.CurrentPoise / rec.EffectiveThreshold) * 100f : 0f;
+                sb.AppendLine($"  [Target Poise]    {rec.CurrentPoise:F1}/{rec.EffectiveThreshold:F1} ({pct:F0}%) ({rec.TargetName})");
             }
         }
 

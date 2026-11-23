@@ -6,6 +6,7 @@ using VikingLib.Combat.Telemetry;
 using VikingLib.Configuration;
 using VikingLib.StatusEffects;
 using VikingLib.UI.Auga;
+using VikingLib.UI.Hub;
 
 namespace VikingLib
 {
@@ -16,7 +17,7 @@ namespace VikingLib
     {
         public const string ModGuid = "com.digitalvikings.vikinglib";
         public const string ModName = "VikingLib";
-        public const string ModVersion = "0.3.0";
+        public const string ModVersion = "0.4.0";
 
         public static VikingLibPlugin Instance { get; private set; } = null!;
         public static ManualLogSource Log { get; internal set; } = null!;
@@ -37,6 +38,9 @@ namespace VikingLib
 
             // Initialize Auga UI bridge if present
             AugaUIBridge.Init(_harmony);
+
+            // Register built-in Character Stats tab in the unified VikingHub
+            VikingHubRegistry.RegisterTab(new CharacterStatsHubTab());
 
             // Initialize canonical status effects
             CanonicalStatusEffects.Init();
@@ -66,6 +70,8 @@ namespace VikingLib
 
         private void OnDestroy()
         {
+            VikingHubDialog.ForceClose(playSound: false);
+            VikingHubRegistry.UnregisterTab(CharacterStatsHubTab.TabId);
             _harmony?.UnpatchSelf();
         }
     }
