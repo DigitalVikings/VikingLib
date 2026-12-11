@@ -51,15 +51,11 @@ namespace VikingLib.Stats
                 }
 
                 // 1. Movement modifier (negative for heavy armor, e.g. -0.05)
+                // Registered on JogSpeed ONLY at 1.0x; Sprint, Walk, and Crouch automatically inherit JogSpeed.
                 if (Mathf.Abs(shared.m_movementModifier) > 0.0001f)
                 {
-                    // Jog speed gets 1 + moveMod
                     CharacterStatManager.AddModifier(humanoid,
                         StatModifier.Increased(CharacterStatType.JogSpeed, shared.m_movementModifier, itemName, null, EquipmentOwnerKey));
-
-                    // Run speed penalizes 1.5x more: 1 + 1.5 * moveMod
-                    CharacterStatManager.AddModifier(humanoid,
-                        StatModifier.Increased(CharacterStatType.RunSpeed, shared.m_movementModifier * 1.5f, itemName, null, EquipmentOwnerKey));
                 }
 
                 // 2. Specific equipment activity stamina channels

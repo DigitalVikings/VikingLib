@@ -506,6 +506,8 @@ namespace VikingLib.Patches
     [HarmonyPatch(typeof(Humanoid), "BlockAttack")]
     public static class HumanoidBlockAttackPatch
     {
+        internal static bool ParryRaisedInCurrentBlock;
+
         public static void ExecuteParryPoise(Character attacker, HitData hit, Humanoid defender)
         {
             if (attacker == null || hit == null || defender == null) return;
@@ -518,6 +520,7 @@ namespace VikingLib.Patches
                     attacker.Stagger(-hit.m_dir);
                 }
                 DamagePipeline.RaiseParry(defender, attacker, hit);
+                ParryRaisedInCurrentBlock = true;
                 return;
             }
 
@@ -534,6 +537,7 @@ namespace VikingLib.Patches
             Vector3 forceDir = -hit.m_dir;
             bool broke = Combat.Stagger.StaggerManager.AddPoiseDamage(attacker, parryPoiseDamage, forceDir, defender);
             DamagePipeline.RaiseParry(defender, attacker, hit);
+            ParryRaisedInCurrentBlock = true;
 
             if (DamageText.instance != null && parryPoiseDamage > 0.5f)
             {

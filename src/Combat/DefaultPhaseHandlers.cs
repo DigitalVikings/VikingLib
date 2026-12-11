@@ -589,6 +589,7 @@ namespace VikingLib.Combat
                 Character? attacker = ctx.Attacker ?? ctx.Hit.GetAttacker();
 
                 // Execute native Humanoid.BlockAttack (stamina drain, block/parry vfx, shield damage, attacker stagger)
+                Patches.HumanoidBlockAttackPatch.ParryRaisedInCurrentBlock = false;
                 bool blocked = CharacterStatsHelper.BlockAttackInvoker(humanoid, ctx.Hit, attacker);
 
                 // Prevent vanilla RPC_Damage from executing a redundant second BlockAttack
@@ -596,6 +597,10 @@ namespace VikingLib.Combat
 
                 if (blocked)
                 {
+                    if (isTimedParry && attacker != null && !Patches.HumanoidBlockAttackPatch.ParryRaisedInCurrentBlock)
+                    {
+                        DamagePipeline.RaiseParry(humanoid, attacker, ctx.Hit);
+                    }
                     float skillFactor = humanoid.GetSkillFactor(Skills.SkillType.Blocking);
                     float baseBlockPower = blocker != null ? blocker.GetBlockPower(skillFactor) : 10f;
                     float effectiveBlockPower;
@@ -901,7 +906,7 @@ namespace VikingLib.Combat
                 float pierceMult = ModConfig.PiercePrecisionMultiplier.Value;
                 if (Mathf.Abs(pierceMult - 1.0f) > 0.001f)
                 {
-                    ctx.AddMultiplier(pierceMult, $"Pierce Precision ({pierceMult:F2}x)", DamageType.Pierce);
+                    ctx.AddMultiplier(pierceMult, "Pierce Precision", DamageType.Pierce);
                 }
             }
         }

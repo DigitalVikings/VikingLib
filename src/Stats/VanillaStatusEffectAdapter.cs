@@ -56,23 +56,20 @@ namespace VikingLib.Stats
                         StatModifier.Increased(CharacterStatType.HealthRegen, percent, seName, null, StatusEffectOwnerKey));
                 }
 
-                // 2. Locomotion Speed Modifiers
+                // 2. Locomotion Speed Modifiers (Tier 3 Compounding Multipliers on JogSpeed ONLY;
+                //    Sprint, Walk, and Crouch inherit JogSpeed so slows multiply cleanly after gear penalties without double-applying)
                 if (Mathf.Abs(se.m_speedModifier) > 0.0001f)
                 {
+                    float speedMult = Mathf.Max(0.05f, 1f + se.m_speedModifier);
                     CharacterStatManager.AddModifier(character,
-                        StatModifier.Increased(CharacterStatType.JogSpeed, se.m_speedModifier, seName, null, StatusEffectOwnerKey));
-                    CharacterStatManager.AddModifier(character,
-                        StatModifier.Increased(CharacterStatType.RunSpeed, se.m_speedModifier, seName, null, StatusEffectOwnerKey));
-                    CharacterStatManager.AddModifier(character,
-                        StatModifier.Increased(CharacterStatType.WalkSpeed, se.m_speedModifier, seName, null, StatusEffectOwnerKey));
-                    CharacterStatManager.AddModifier(character,
-                        StatModifier.Increased(CharacterStatType.CrouchSpeed, se.m_speedModifier, seName, null, StatusEffectOwnerKey));
+                        StatModifier.Multiplier(CharacterStatType.JogSpeed, speedMult, seName, null, StatusEffectOwnerKey));
                 }
 
                 if (Mathf.Abs(se.m_swimSpeedModifier) > 0.0001f)
                 {
+                    float swimMult = Mathf.Max(0.05f, 1f + se.m_swimSpeedModifier);
                     CharacterStatManager.AddModifier(character,
-                        StatModifier.Increased(CharacterStatType.SwimSpeed, se.m_swimSpeedModifier, seName, null, StatusEffectOwnerKey));
+                        StatModifier.Multiplier(CharacterStatType.SwimSpeed, swimMult, seName, null, StatusEffectOwnerKey));
                 }
 
                 // 3. Carry Weight (Tier 1 Flat)

@@ -372,9 +372,10 @@ namespace VikingLib.Combat.Stagger
             var profile = CreatureStaggerTable.GetProfile(target);
             var state = _states.GetOrCreateValue(target);
 
-            // Set uniform stagger countdown timer calibrated by creature tier
+            // Set uniform stagger countdown timer calibrated by creature tier and StaggerDuration stat
             float baseDuration = Configuration.ModConfig.StaggerDurationSeconds?.Value ?? 5.0f;
-            float totalDuration = Mathf.Max(0.1f, baseDuration * profile.DurationMultiplier);
+            float durationMult = Mathf.Max(0.1f, CharacterStatManager.GetStat(target, CharacterStatType.StaggerDuration));
+            float totalDuration = Mathf.Max(0.1f, baseDuration * profile.DurationMultiplier * durationMult);
             state.InitialStaggerDuration = totalDuration;
             state.StaggerTimer = totalDuration;
 

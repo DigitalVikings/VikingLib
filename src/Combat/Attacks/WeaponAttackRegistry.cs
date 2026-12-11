@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using UnityEngine;
+using VikingLib.Equipment;
 
 namespace VikingLib.Combat.Attacks
 {
@@ -13,7 +14,9 @@ namespace VikingLib.Combat.Attacks
     /// </summary>
     public static class WeaponAttackRegistry
     {
-        private static readonly ConcurrentDictionary<string, WeaponAttackProfile> _registeredProfiles = new(StringComparer.OrdinalIgnoreCase);
+        private const string DefaultOverrideOwner = "__default__";
+        private static readonly ConcurrentDictionary<string, WeaponAttackProfile> _canonicalProfiles = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, ConcurrentDictionary<string, WeaponAttackProfile>> _overrideLayers = new(StringComparer.Ordinal);
         private static readonly ConditionalWeakTable<HitData, WeaponAttackInfo> _activeHitAttacks = new();
 
         static WeaponAttackRegistry()
@@ -22,12 +25,46 @@ namespace VikingLib.Combat.Attacks
         }
 
         /// <summary>
-        /// Registers or overrides a profile for a specific weapon prefab name or item name.
+        /// Registers or overrides a profile for a specific weapon prefab name, item name, or family ID.
         /// </summary>
         public static void Register(string key, WeaponAttackProfile profile)
         {
-            if (string.IsNullOrEmpty(key) || profile == null) return;
-            _registeredProfiles[key] = profile;
+            RegisterOverride(DefaultOverrideOwner, key, profile);
+        }
+
+        /// <summary>
+        /// Registers a keyed override profile owned by <paramref name="ownerId"/> without mutating canonical baselines.
+        /// </summary>
+        public static void RegisterOverride(string ownerId, string key, WeaponAttackProfile profile)
+        {
+            if (string.IsNullOrEmpty(ownerId) || string.IsNullOrEmpty(key) || profile == null) return;
+            var layer = _overrideLayers.GetOrAdd(ownerId, _ => new ConcurrentDictionary<string, WeaponAttackProfile>(StringComparer.OrdinalIgnoreCase));
+            layer[key] = profile;
+        }
+
+        /// <summary>
+        /// Clears all override profiles registered by <paramref name="ownerId"/>, restoring canonical baselines.
+        /// </summary>
+        public static void ClearOverrides(string ownerId)
+        {
+            if (string.IsNullOrEmpty(ownerId)) return;
+            _overrideLayers.TryRemove(ownerId, out _);
+        }
+
+        private static bool TryGetOverride(string? key, out WeaponAttackProfile profile)
+        {
+            profile = null!;
+            if (string.IsNullOrEmpty(key)) return false;
+
+            foreach (var layer in _overrideLayers.Values)
+            {
+                if (layer.TryGetValue(key!, out var found))
+                {
+                    profile = found;
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>
@@ -65,34 +102,46 @@ namespace VikingLib.Combat.Attacks
 
             WeaponAttackProfile? profile = null;
 
-            // 1. Try lookup by prefab name
             string? prefabName = weapon.m_dropPrefab != null ? weapon.m_dropPrefab.name : null;
-            if (!string.IsNullOrEmpty(prefabName) && _registeredProfiles.TryGetValue(prefabName, out profile))
+            string itemName = weapon.m_shared.m_name;
+            var archetype = EquipmentRegistry.Resolve(weapon);
+            string? familyKey = archetype?.Id;
+            string? canonicalKey = archetype is WieldableArchetype wieldable ? wieldable.CanonicalProfileKey : null;
+
+            // 1. Check mod override layers (prefab -> item name -> family ID -> canonical profile key -> legacy category)
+            if (TryGetOverride(prefabName, out profile) ||
+                TryGetOverride(itemName, out profile) ||
+                TryGetOverride(familyKey, out profile) ||
+                TryGetOverride(canonicalKey, out profile))
             {
             }
-            // 2. Try lookup by shared item name
+            // 1b. Check OOP archetype BuildAttackProfile() hook
+            else if (archetype is WieldableArchetype wieldableArch && wieldableArch.BuildAttackProfile() is WeaponAttackProfile archProfile)
+            {
+                profile = archProfile;
+            }
+            // 2. Check immutable canonical profiles
+            else if ((!string.IsNullOrEmpty(prefabName) && _canonicalProfiles.TryGetValue(prefabName!, out profile)) ||
+                     (!string.IsNullOrEmpty(itemName) && _canonicalProfiles.TryGetValue(itemName, out profile)) ||
+                     (!string.IsNullOrEmpty(familyKey) && _canonicalProfiles.TryGetValue(familyKey!, out profile)) ||
+                     (!string.IsNullOrEmpty(canonicalKey) && _canonicalProfiles.TryGetValue(canonicalKey!, out profile)))
+            {
+            }
             else
             {
-                string itemName = weapon.m_shared.m_name;
-                if (!string.IsNullOrEmpty(itemName) && _registeredProfiles.TryGetValue(itemName, out profile))
+                string categoryKey = GetCategoryKey(weapon);
+                if (TryGetOverride(categoryKey, out profile) ||
+                    (!string.IsNullOrEmpty(categoryKey) && _canonicalProfiles.TryGetValue(categoryKey, out profile)))
                 {
                 }
-                // 3. Try lookup by skill category preset
                 else
                 {
-                    string categoryKey = GetCategoryKey(weapon);
-                    if (!string.IsNullOrEmpty(categoryKey) && _registeredProfiles.TryGetValue(categoryKey, out profile))
+                    // 3. Dynamic synthesis from native Attack components
+                    profile = SynthesizeFromNativeAttack(weapon);
+                    string cacheKey = !string.IsNullOrEmpty(prefabName) ? prefabName! : itemName;
+                    if (!string.IsNullOrEmpty(cacheKey))
                     {
-                    }
-                    else
-                    {
-                        // 4. Dynamic synthesis from native Attack components
-                        profile = SynthesizeFromNativeAttack(weapon);
-                        string cacheKey = !string.IsNullOrEmpty(prefabName) ? prefabName : itemName;
-                        if (!string.IsNullOrEmpty(cacheKey))
-                        {
-                            _registeredProfiles[cacheKey] = profile;
-                        }
+                        _canonicalProfiles[cacheKey] = profile;
                     }
                 }
             }
@@ -208,63 +257,83 @@ namespace VikingLib.Combat.Attacks
         {
             // Swords: 3-hit combo (1.0x, 1.0x, 2.0x finisher), secondary 3.0x thrust
             var swordProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 3.0f, primaryCleave: 0.375f, secondaryCleave: 0.375f);
-            _registeredProfiles["category_sword"] = swordProfile;
+            _canonicalProfiles["category_sword"] = swordProfile;
+            _canonicalProfiles[EquipmentIds.Sword1H] = swordProfile;
+            _canonicalProfiles[EquipmentIds.Greatsword2H] = swordProfile;
 
             // Maces: 3-hit combo (1.0x, 1.0x, 2.0x finisher), secondary 2.5x uppercut
             var maceProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 2.5f, primaryCleave: 0.375f, secondaryCleave: 0.375f);
-            _registeredProfiles["category_mace"] = maceProfile;
+            _canonicalProfiles["category_mace"] = maceProfile;
+            _canonicalProfiles[EquipmentIds.Mace1H] = maceProfile;
 
             // Wooden Club has no secondary attack
             var clubProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 0f, primaryCleave: 0.375f, secondaryCleave: 0.375f);
-            _registeredProfiles["Club"] = clubProfile;
-            _registeredProfiles["$item_club"] = clubProfile;
+            _canonicalProfiles["Club"] = clubProfile;
+            _canonicalProfiles["$item_club"] = clubProfile;
 
             // Torches: 3-hit combo (1.0x, 1.0x, 2.0x finisher), no secondary attack
             var torchProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 0f, primaryCleave: 0.375f, secondaryCleave: 0.375f);
-            _registeredProfiles["category_torch"] = torchProfile;
-            _registeredProfiles["Torch"] = torchProfile;
-            _registeredProfiles["$item_torch"] = torchProfile;
-            _registeredProfiles["$item_torchmist"] = torchProfile;
+            _canonicalProfiles["category_torch"] = torchProfile;
+            _canonicalProfiles[EquipmentIds.Torch] = torchProfile;
+            _canonicalProfiles["Torch"] = torchProfile;
+            _canonicalProfiles["$item_torch"] = torchProfile;
+            _canonicalProfiles["$item_torchmist"] = torchProfile;
 
             // Knives: 3-hit combo (1.0x, 1.0x, 2.0x finisher), secondary 3.0x leap
             var knifeProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 3.0f, primaryCleave: 0.375f, secondaryCleave: 0.375f);
-            _registeredProfiles["category_knife"] = knifeProfile;
+            _canonicalProfiles["category_knife"] = knifeProfile;
+            _canonicalProfiles[EquipmentIds.Knife1H] = knifeProfile;
+            _canonicalProfiles[EquipmentIds.DualKnives] = knifeProfile;
 
             // Atgeirs (Polearms): 3-hit combo (1.0x, 1.0x, 2.0x finisher), secondary 1.0x 360-spin (100% cleave)
             var atgeirProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 1.0f, primaryCleave: 0.375f, secondaryCleave: 1.0f);
-            _registeredProfiles["category_atgeir"] = atgeirProfile;
+            _canonicalProfiles["category_atgeir"] = atgeirProfile;
+            _canonicalProfiles[EquipmentIds.Polearm] = atgeirProfile;
 
             // Battleaxes (2H Axes): 3-hit combo (1.0x, 1.0x, 2.0x finisher), secondary 0.5x jab (with 4.0x stagger, 0 chop)
             var battleaxeProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 0.5f, primaryCleave: 0.375f, secondaryCleave: 0.375f);
             battleaxeProfile.Steps["secondary"].SetMultiplier(DamageType.Chop, 0f);
-            _registeredProfiles["category_battleaxe"] = battleaxeProfile;
+            _canonicalProfiles["category_battleaxe"] = battleaxeProfile;
+            _canonicalProfiles[EquipmentIds.Battleaxe2H] = battleaxeProfile;
 
-            // 1H Axes: 3-hit combo (1.0x, 1.0x, 2.0x finisher), secondary 1.5x heavy strike
+            // 1H Axes & Dual Axes: 3-hit combo (1.0x, 1.0x, 2.0x finisher), secondary 1.5x heavy strike
             var axeProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 1.5f, primaryCleave: 0.375f, secondaryCleave: 0.375f);
             axeProfile.Steps["secondary"].OverrideDamageType = DamageType.Slash;
-            _registeredProfiles["category_axe"] = axeProfile;
+            _canonicalProfiles["category_axe"] = axeProfile;
+            _canonicalProfiles[EquipmentIds.Axe1H] = axeProfile;
+            _canonicalProfiles[EquipmentIds.DualAxes] = axeProfile;
 
             // Spears: 1-hit (1.0x thrust), secondary 1.5x throw (single-target projectile)
             var spearProfile = CreateProfile(1, finisherMult: 1.0f, secondaryMult: 1.5f, primaryCleave: 0.375f, secondaryCleave: 0f);
-            _registeredProfiles["category_spear"] = spearProfile;
+            _canonicalProfiles["category_spear"] = spearProfile;
+            _canonicalProfiles[EquipmentIds.Spear1H] = spearProfile;
 
             // Bows: 1-hit (1.0x single-target projectile)
             var bowProfile = CreateProfile(1, finisherMult: 1.0f, secondaryMult: 0f, primaryCleave: 0f, secondaryCleave: 0f);
-            _registeredProfiles["category_bow"] = bowProfile;
+            _canonicalProfiles["category_bow"] = bowProfile;
+            _canonicalProfiles[EquipmentIds.Bow] = bowProfile;
 
             // Crossbows: 1-hit (1.0x single-target projectile)
             var crossbowProfile = CreateProfile(1, finisherMult: 1.0f, secondaryMult: 0f, primaryCleave: 0f, secondaryCleave: 0f);
-            _registeredProfiles["category_crossbow"] = crossbowProfile;
+            _canonicalProfiles["category_crossbow"] = crossbowProfile;
+            _canonicalProfiles[EquipmentIds.Crossbow] = crossbowProfile;
 
             // Sledges: 1-hit (1.0x slam, 100% AoE cleave)
             var sledgeProfile = CreateProfile(1, finisherMult: 1.0f, secondaryMult: 0f, primaryCleave: 1.0f, secondaryCleave: 1.0f);
-            _registeredProfiles["category_sledge"] = sledgeProfile;
+            _canonicalProfiles["category_sledge"] = sledgeProfile;
+            _canonicalProfiles[EquipmentIds.Sledge2H] = sledgeProfile;
 
-            // Unarmed: 3-hit combo for bare fists, secondary kick with Blunt damage
+            // Pickaxes: 1-hit (1.0x swing, 100% AoE cleave)
+            var pickaxeProfile = CreateProfile(1, finisherMult: 1.0f, secondaryMult: 0f, primaryCleave: 1.0f, secondaryCleave: 1.0f);
+            _canonicalProfiles[EquipmentIds.Pickaxe] = pickaxeProfile;
+
+            // Unarmed & Fist Weapons: 3-hit combo for bare fists, secondary kick with Blunt damage
             var unarmedProfile = CreateProfile(3, finisherMult: 2.0f, secondaryMult: 2.0f, primaryCleave: 0.375f, secondaryCleave: 0.375f);
             var unarmedKick = unarmedProfile.GetStep("secondary");
             unarmedKick.OverrideDamageType = DamageType.Blunt;
-            _registeredProfiles["category_unarmed"] = unarmedProfile;
+            _canonicalProfiles["category_unarmed"] = unarmedProfile;
+            _canonicalProfiles[EquipmentIds.Unarmed] = unarmedProfile;
+            _canonicalProfiles[EquipmentIds.FistWeapon] = unarmedProfile;
         }
 
         private static WeaponAttackProfile CreateProfile(

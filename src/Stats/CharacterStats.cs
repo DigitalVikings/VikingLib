@@ -212,6 +212,9 @@ namespace VikingLib.Stats
         public static readonly MultiplierStat StaggerResistance =
             new(CharacterStatType.StaggerResistance, "Stagger Resistance", "Poise multiplier on stagger threshold.");
 
+        public static readonly MultiplierStat StaggerDuration =
+            new(CharacterStatType.StaggerDuration, "Stagger Duration", "Multiplier on stagger duration received.");
+
         // --- Global Offensive Damage Types ---
         public static readonly MultiplierStat DamageSlashing =
             new(CharacterStatType.DamageSlashing, "Slashing Damage", "Multiplier on slashing damage.");

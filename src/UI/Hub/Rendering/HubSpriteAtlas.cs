@@ -188,48 +188,21 @@ namespace VikingLib.UI.Hub.Rendering
 
         private static Sprite? LoadEmbeddedPng(Assembly asm, string suffix, Vector4 border)
         {
-            string? matchedName = FindResourceName(asm, suffix);
-            if (matchedName == null) return null;
-
-            try
+            Sprite? sprite = AssetLoader.LoadEmbeddedSprite(asm, suffix, border: border);
+            if (sprite != null)
             {
-                using Stream? stream = asm.GetManifestResourceStream(matchedName);
-                if (stream == null) return null;
-
-                using var ms = new MemoryStream();
-                stream.CopyTo(ms);
-                byte[] bytes = ms.ToArray();
-                if (bytes.Length == 0) return null;
-
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: false)
+                if (sprite.texture != null && !_ownedAssets.Contains(sprite.texture))
                 {
-                    filterMode = FilterMode.Bilinear,
-                    wrapMode = TextureWrapMode.Clamp
-                };
-
-                if (!ImageConversion.LoadImage(tex, bytes, markNonReadable: true))
-                {
-                    UnityEngine.Object.Destroy(tex);
-                    return null;
+                    _ownedAssets.Add(sprite.texture);
                 }
 
-                Sprite sprite = Sprite.Create(
-                    tex,
-                    new Rect(0f, 0f, tex.width, tex.height),
-                    new Vector2(0.5f, 0.5f),
-                    100f,
-                    0,
-                    SpriteMeshType.FullRect,
-                    border);
+                if (!_ownedAssets.Contains(sprite))
+                {
+                    _ownedAssets.Add(sprite);
+                }
+            }
 
-                _ownedAssets.Add(tex);
-                _ownedAssets.Add(sprite);
-                return sprite;
-            }
-            catch
-            {
-                return null;
-            }
+            return sprite;
         }
 
         private static string? FindResourceName(Assembly asm, string suffix)

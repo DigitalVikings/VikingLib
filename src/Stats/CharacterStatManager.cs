@@ -994,6 +994,7 @@ namespace VikingLib.Stats
                 case CharacterStatType.BlockPowerMultiplier:
                 case CharacterStatType.ParryMultiplier:
                 case CharacterStatType.StaggerResistance:
+                case CharacterStatType.StaggerDuration:
                     return 1.0f;
 
                 case CharacterStatType.ParryWindow:

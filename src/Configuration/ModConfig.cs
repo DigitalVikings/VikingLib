@@ -68,506 +68,653 @@ namespace VikingLib.Configuration
 
         public static void Init(ConfigFile config)
         {
-            ModEnabled = Bind(
+            var orphanedEntries = ConfigHelper.GetOrphanedEntries(config);
+            bool migratedAny = false;
+
+            ModEnabled = ConfigHelper.Bind(
                 config,
-                "1 - General",
+                "01 - General",
                 "Enabled",
                 true,
                 "Master switch to enable or disable all features of VikingLib.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 100,
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "1 - General"
             );
 
-            CustomTooltipEnabled = Bind(
+            CustomTooltipEnabled = ConfigHelper.Bind(
                 config,
-                "1 - General",
+                "01 - General",
                 "CustomTooltipEnabled",
                 true,
                 "If true, item tooltips display practical damage ranges calculated through VikingLib's modifier pipeline instead of vanilla's format.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 95,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "1 - General"
             );
 
-            TooltipExpandKey = Bind(
+            TooltipExpandKey = ConfigHelper.Bind(
                 config,
-                "1 - General",
+                "01 - General",
                 "TooltipExpandKey",
                 KeyCode.LeftShift,
                 "Key to hold to expand the attack and combo scaling breakdown table on weapon tooltips. Default is LeftShift.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 93,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "1 - General"
             );
 
-            TooltipExpandBehavior = Bind(
+            TooltipExpandBehavior = ConfigHelper.Bind(
                 config,
-                "1 - General",
+                "01 - General",
                 "TooltipExpandBehavior",
                 Configuration.TooltipExpandBehavior.Toggle,
                 "Behavior of the TooltipExpandKey: 'Hold' displays the extended combat matrix while key is pressed down; 'Toggle' flips the view between standard and extended with each key press.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 92,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "1 - General"
             );
 
-            PersistStatusEffectsAcrossLogout = Bind(
+            PersistStatusEffectsAcrossLogout = ConfigHelper.Bind(
                 config,
-                "1 - General",
+                "01 - General",
                 "PersistStatusEffectsAcrossLogout",
                 true,
                 "If true, preserves active temporary status effects (Forsaken powers, meads, potions, and custom VikingLib buffs) across world logout and reconnection.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 91,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "1 - General"
             );
 
-            LoggingMode = Bind(
+            LoggingMode = ConfigHelper.Bind(
                 config,
-                "2 - Telemetry",
+                "02 - Telemetry",
                 "DamageLoggingMode",
                 DamageLoggingMode.PlayerOnly,
                 "Combat inspection logging mode. PlayerOnly logs all hits involving the local player to the BepInEx console. AllCombat logs all hits. Off disables logging with zero overhead.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 90,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "2 - Telemetry"
             );
 
-            LogFormat = Bind(
+            LogFormat = ConfigHelper.Bind(
                 config,
-                "2 - Telemetry",
+                "02 - Telemetry",
                 "DamageLogFormat",
                 DamageLogFormat.Tree,
                 "Visual style for combat inspection telemetry. Tree = hierarchical breakdown with indented tier sub-nodes; Compact = dense one-line tier summaries; Audit = itemized receipt card.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 88,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "2 - Telemetry"
             );
 
-            ShowCombatChatFeedback = Bind(
+            ShowCombatChatFeedback = ConfigHelper.Bind(
                 config,
-                "2 - Telemetry",
+                "02 - Telemetry",
                 "ShowCombatChatFeedback",
                 false,
                 "If true, shows a concise one-line damage summary in the top-left HUD message when the player deals damage.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 85,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "2 - Telemetry"
             );
 
-            LogDropYields = Bind(
+            LogDropYields = ConfigHelper.Bind(
                 config,
-                "2 - Telemetry",
+                "02 - Telemetry",
                 "LogDropYields",
                 true,
                 "If true, logs extra drop yield calculations, bonus roll chances, and roll outcomes to the BepInEx console when items are dropped or gathered with an active yield multiplier.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 84,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "2 - Telemetry"
             );
 
-            DefaultPlayerCritChance = Bind(
+            DefaultPlayerCritChance = ConfigHelper.Bind(
                 config,
-                "3 - Combat Defaults",
+                "03 - Combat Defaults",
                 "DefaultPlayerCritChance",
                 0.0f,
                 "Base critical strike chance for players (0.0 = 0%). Defaults to 0% to match vanilla. Can be raised if random crits are desired.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 80,
                 acceptableValues: new AcceptableValueRange<float>(0f, 1f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "3 - Combat Defaults"
             );
 
-            DefaultCritMultiplier = Bind(
+            DefaultCritMultiplier = ConfigHelper.Bind(
                 config,
-                "3 - Combat Defaults",
+                "03 - Combat Defaults",
                 "DefaultCritMultiplier",
                 2.0f,
                 "Base damage multiplier applied on a critical strike (e.g. 2.0 = 200% damage). Used for random crits, stagger punishes, and sneak attacks.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 75,
                 acceptableValues: new AcceptableValueRange<float>(1.0f, 5.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "3 - Combat Defaults"
             );
 
-            CleaveMode = Bind(
+            CleaveMode = ConfigHelper.Bind(
                 config,
-                "3 - Combat Defaults",
+                "03 - Combat Defaults",
                 "CleaveScalingMode",
                 CleaveScalingMode.Geometric,
                 "Multi-target damage scaling formula. Geometric = Target 0 takes 100%, Target 1 takes Cleave, Target 2 takes Cleave^2 in blade sweep order. Continuous = 1 / (Cleave + (1 - Cleave) * N). Vanilla = legacy 4 / (3 * N).",
+                orphanedEntries,
+                ref migratedAny,
                 order: 70,
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "3 - Combat Defaults"
             );
 
-            TerrainReducesCleaveDamage = Bind(
+            TerrainReducesCleaveDamage = ConfigHelper.Bind(
                 config,
-                "3 - Combat Defaults",
+                "03 - Combat Defaults",
                 "TerrainReducesCleaveDamage",
                 true,
                 "If true, melee attacks that collide with terrain/ground count the terrain as a hit target in multi-target scaling, reducing damage to subsequent targets in the swing (vanilla behavior). If false, terrain collisions still occur and log telemetry, but do not reduce damage to enemies or objects.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 68,
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "3 - Combat Defaults"
             );
 
-            ArmorModel = Bind(
+            ArmorModel = ConfigHelper.Bind(
                 config,
-                "3 - Combat Defaults",
+                "03 - Combat Defaults",
                 "ArmorMitigationModel",
                 ArmorMitigationModel.LinearEHP,
                 "Physical armor mitigation model. LinearEHP: Asymptotic linear effective health scaling (Damage = Incoming / (1 + Armor / K + Eff)). VanillaPiecewise: Native piecewise threshold scaling (Damage = Incoming^2 / (4*Armor) or Incoming - Armor).",
+                orphanedEntries,
+                ref migratedAny,
                 order: 67,
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "3 - Combat Defaults"
             );
 
-            ArmorScaleConstant = Bind(
+            ArmorScaleConstant = ConfigHelper.Bind(
                 config,
-                "3 - Combat Defaults",
+                "03 - Combat Defaults",
                 "ArmorScaleConstant",
                 60.0f,
                 "Armor scale constant K used in LinearEHP mitigation mode (BaseEff = EffectiveArmor / K). Default 60 means 60 armor grants +100% effective HP against physical damage (50% damage reduction).",
+                orphanedEntries,
+                ref migratedAny,
                 order: 66,
                 acceptableValues: new AcceptableValueRange<float>(1.0f, 500.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "3 - Combat Defaults"
             );
 
-            ElementalArmorAbsorptionRatio = Bind(
+            ElementalArmorAbsorptionRatio = ConfigHelper.Bind(
                 config,
-                "3 - Combat Defaults",
+                "03 - Combat Defaults",
                 "ElementalArmorAbsorptionRatio",
                 1.0f,
                 "Ratio of physical body armor applied to absorb incoming elemental and magical damage (Fire, Frost, Lightning, Poison, Spirit). In vanilla Valheim, 100% of armor is pooled and mitigates all incoming damage types equally including elemental. Set to 1.0 for vanilla behavior, or 0.0 to make elemental damage fully bypass armor.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 65,
                 acceptableValues: new AcceptableValueRange<float>(0.0f, 1.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "3 - Combat Defaults"
             );
 
-            EnableCharacterStats = Bind(
+            EnableCharacterStats = ConfigHelper.Bind(
                 config,
-                "4 - Character Stats",
+                "04 - Character Stats",
                 "EnableCharacterStats",
                 true,
                 "Master switch for VikingLib's 3-Tier Character Stat Engine. When false, all character stats revert to 100% native vanilla mechanics.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 65,
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "4 - Character Stats"
             );
 
-            HealthRegenCombatDelay = Bind(
+            HealthRegenCombatDelay = ConfigHelper.Bind(
                 config,
-                "4 - Character Stats",
+                "04 - Character Stats",
                 "HealthRegenCombatDelay",
                 15.0f,
                 "Cooldown delay in seconds after taking direct physical or attacker combat damage during which continuous health regeneration is reduced. Fully blocked/parried hits and recurring damage-over-time ticks do not trigger or refresh this cooldown.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 64,
                 acceptableValues: new AcceptableValueRange<float>(0.0f, 60.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "4 - Character Stats"
             );
 
-            HealthRegenCombatCooldownMultiplier = Bind(
+            HealthRegenCombatCooldownMultiplier = ConfigHelper.Bind(
                 config,
-                "4 - Character Stats",
+                "04 - Character Stats",
                 "HealthRegenCombatCooldownMultiplier",
                 0.333f,
                 "Fraction of health regeneration remaining while under the combat cooldown delay (default 0.333 = one third regen rate). Set to 0.0 to completely pause regen.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 63,
                 acceptableValues: new AcceptableValueRange<float>(0.0f, 1.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "4 - Character Stats"
             );
 
-            ShowStatsInGlossary = Bind(
+            ShowStatsInGlossary = ConfigHelper.Bind(
                 config,
-                "4 - Character Stats",
+                "04 - Character Stats",
                 "ShowStatsInGlossary",
                 true,
                 "If true, adds a 'Character Stats' entry into Hugin's Compendium (TextsDialog), showing real-time character statistics and itemized 3-tier modifier breakdowns.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 63,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "4 - Character Stats"
             );
 
-            GlossaryRefreshInterval = Bind(
+            GlossaryRefreshInterval = ConfigHelper.Bind(
                 config,
-                "4 - Character Stats",
+                "04 - Character Stats",
                 "GlossaryRefreshInterval",
                 1.5f,
                 "Refresh interval in seconds for the live Character Stats page in Hugin's Compendium.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 62,
                 acceptableValues: new AcceptableValueRange<float>(0.2f, 10.0f),
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "4 - Character Stats"
             );
 
-            StaggerOverhaulEnabled = Bind(
+            StaggerOverhaulEnabled = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "StaggerOverhaulEnabled",
                 true,
                 "Master switch for the decoupled Stagger & Physical Damage Triad Overhaul. Blunt deals poise damage, Slash inflicts post-mitigation bleed, Pierce gains +18% damage, and stagger is pure crowd control (1.0x damage).",
+                orphanedEntries,
+                ref migratedAny,
                 order: 60,
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            EnemyStaggerBarMode = Bind(
+            EnemyStaggerBarMode = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "EnemyStaggerBarMode",
                 StaggerBarDisplayMode.AllEnemies,
                 "Controls the display of the amber poise bar under enemy and boss health bars in EnemyHud.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 58,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            EnemyStatusEffectsMode = Bind(
+            EnemyStatusEffectsMode = ConfigHelper.Bind(
                 config,
-                "4 - UI & Tooltips",
+                "06 - UI & Tooltips",
                 "EnemyStatusEffectsMode",
                 StaggerBarDisplayMode.AllEnemies,
                 "Controls the display of active status effect chips (Bleed, Vulnerable, Crippled, Burning, etc.) under enemy and boss health bars in EnemyHud.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 60,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "4 - UI & Tooltips"
             );
 
-            EnemyStatusEffectsShowText = Bind(
+            EnemyStatusEffectsShowText = ConfigHelper.Bind(
                 config,
-                "4 - UI & Tooltips",
+                "06 - UI & Tooltips",
                 "EnemyStatusEffectsShowText",
                 true,
                 "If true, displays values and timers on enemy status effect chips (e.g. remaining bleed damage, vulnerable percent, burning duration).",
+                orphanedEntries,
+                ref migratedAny,
                 order: 59,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "4 - UI & Tooltips"
             );
 
-            EnemyPhysicalInflictsStagger = Bind(
+            EnemyPhysicalInflictsStagger = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "EnemyPhysicalInflictsStagger",
                 true,
                 "If true, non-player enemies inflict poise/stagger damage with all physical damage types (Blunt, Slash, Pierce), and do not gain bonus pierce precision or inflict bleed on hit.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 58,
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            EnablePiercePrecision = Bind(
+            EnablePiercePrecision = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "EnablePiercePrecision",
                 true,
                 "If true, player melee pierce attacks gain the Pierce Precision multiplier (+25% damage) and do not inflict stagger. If false, player pierce attacks deal normal damage and inflict stagger damage.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 57,
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            PiercePrecisionMultiplier = Bind(
+            PiercePrecisionMultiplier = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "PiercePrecisionMultiplier",
                 1.25f,
                 "Innate Tier 3 damage multiplier applied across melee piercing damage hits (1.25 = +25%). Ranged attacks (Bows/Crossbows) are excluded.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 56,
                 acceptableValues: new AcceptableValueRange<float>(1.0f, 3.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            EnableSlashBleed = Bind(
+            EnableSlashBleed = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "EnableSlashBleed",
                 true,
                 "If true, player slash attacks apply post-mitigation bleed slices and do not inflict stagger. If false, player slash attacks do not bleed and inflict stagger damage.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 55,
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            SlashBleedPercent = Bind(
+            SlashBleedPercent = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "SlashBleedPercent",
                 0.25f,
                 "Base percentage of post-mitigation slash damage applied as a 10-second bleeding slice (0.25 = 25%).",
+                orphanedEntries,
+                ref migratedAny,
                 order: 54,
                 acceptableValues: new AcceptableValueRange<float>(0.0f, 2.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            BleedRefreshMode = Bind(
+            BleedRefreshMode = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "BleedRefreshModel",
                 Configuration.BleedRefreshModel.SeverityGatedRefresh,
                 "Governs the stacking and refresh behavior of bleeding status effect slices. Independent creates concurrent slices on individual timers. SeverityGatedRefresh refreshes duration and remaining damage of equal-or-lower DPS slices while leaving higher-DPS wounds intact.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 53,
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            BleedMaxDpsAbsolute = Bind(
+            BleedMaxDpsAbsolute = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "BleedMaxDpsAbsolute",
                 100.0f,
                 "Maximum total bleed damage per second an entity can suffer across all combined bleed slices (default 100.0). Set to 0 to disable absolute cap.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 47,
                 acceptableValues: new AcceptableValueRange<float>(0.0f, 10000.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            BleedMaxDpsMaxHealthRatio = Bind(
+            BleedMaxDpsMaxHealthRatio = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "BleedMaxDpsMaxHealthRatio",
                 0.05f,
                 "Maximum total bleed damage per second an entity can suffer as a fraction of target's max HP (0.05 = 5% max HP/s). Set to 0 to disable relative cap.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 46,
                 acceptableValues: new AcceptableValueRange<float>(0.0f, 1.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            StaggerLingerSeconds = Bind(
+            StaggerLingerSeconds = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "StaggerLingerSeconds",
                 8.0f,
                 "Duration in seconds before accumulated poise begins decaying after the last blunt hit.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 52,
                 acceptableValues: new AcceptableValueRange<float>(0.5f, 30.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            StaggerDecayRate = Bind(
+            StaggerDecayRate = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "StaggerDecayRate",
                 0.15f,
                 "Decay rate per second for accumulated poise after the linger period (0.15 = 15%/s).",
+                orphanedEntries,
+                ref migratedAny,
                 order: 50,
                 acceptableValues: new AcceptableValueRange<float>(0.01f, 1.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            StaggerDropoffSeconds = Bind(
+            StaggerDropoffSeconds = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "StaggerDropoffSeconds",
                 30.0f,
                 "Maximum time in seconds without taking blunt damage before all accumulated poise drops to zero completely.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 48,
                 acceptableValues: new AcceptableValueRange<float>(5.0f, 120.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            StaggerThresholdMultiplier = Bind(
+            StaggerThresholdMultiplier = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "StaggerThresholdMultiplier",
                 1.0f,
                 "Global scaling factor applied to all creature poise thresholds (0.5 = 50% threshold / easier stagger; 2.0 = 200% threshold / harder stagger).",
+                orphanedEntries,
+                ref migratedAny,
                 order: 46,
                 acceptableValues: new AcceptableValueRange<float>(0.1f, 5.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            CreatureStaggerCoefficient = Bind(
+            CreatureStaggerCoefficient = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "CreatureStaggerCoefficient",
                 6.0f,
                 "Base mathematical formula scaling coefficient (k) for calculating creature poise thresholds from MaxHealth: Poise = k * sqrt(MaxHealth) * MultiplierOffset.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 45,
                 acceptableValues: new AcceptableValueRange<float>(2.0f, 15.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            StaggerDurationSeconds = Bind(
+            StaggerDurationSeconds = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "StaggerDurationSeconds",
                 5.0f,
                 "Uniform duration in seconds that a staggered creature or player remains stunned / immobilized.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 44,
                 acceptableValues: new AcceptableValueRange<float>(1.0f, 15.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            ShieldPoiseRetaliationEnabled = Bind(
+            ShieldPoiseRetaliationEnabled = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "ShieldPoiseRetaliationEnabled",
                 true,
                 "If true, blocking attacks with any shield retaliates with poise damage against the attacker (tower shields build up poise reliably over repeated blocks; non-tower shields retaliate modestly on block and burst heavily on parry).",
+                orphanedEntries,
+                ref migratedAny,
                 order: 44,
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            ShieldBlockPoiseRatio = Bind(
+            ShieldBlockPoiseRatio = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "ShieldBlockPoiseRatio",
                 0.15f,
                 "Ratio of shield block armor converted to baseline retaliatory poise damage when successfully blocking an attack (0.5 = 50% of block power).",
+                orphanedEntries,
+                ref migratedAny,
                 order: 43,
                 acceptableValues: new AcceptableValueRange<float>(0.0f, 2.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            ShieldParryPoiseMultiplier = Bind(
+            ShieldParryPoiseMultiplier = ConfigHelper.Bind(
                 config,
-                "5 - Stagger & Physical Triad",
+                "05 - Stagger & Physical Triad",
                 "ShieldParryPoiseMultiplier",
                 1.0f,
                 "Multiplier applied to shield block power when executing a timed parry with parry-capable shields (amplified further by the shield's timed block bonus and parry poise stat).",
+                orphanedEntries,
+                ref migratedAny,
                 order: 42,
                 acceptableValues: new AcceptableValueRange<float>(1.0f, 10.0f),
-                isAdminOnly: true
+                isAdminOnly: true,
+                legacySections: "5 - Stagger & Physical Triad"
             );
 
-            AugaIntegrationEnabled = Bind(
+            AugaIntegrationEnabled = ConfigHelper.Bind(
                 config,
-                "9 - UI & Auga Integration",
+                "09 - UI & Auga Integration",
                 "AugaIntegrationEnabled",
                 true,
                 "Master switch for Project Auga UI integration. Automatically adapts character stats and dossiers into Auga's layout when Auga is present.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 30,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "9 - UI & Auga Integration"
             );
 
-            AugaPlayerStatsTabEnabled = Bind(
+            AugaPlayerStatsTabEnabled = ConfigHelper.Bind(
                 config,
-                "9 - UI & Auga Integration",
+                "09 - UI & Auga Integration",
                 "AugaPlayerStatsTabEnabled",
                 true,
                 "Inject an extended character stats tab directly into Auga's Player/Inventory panel.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 29,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "9 - UI & Auga Integration"
             );
 
-            ShowStatsInAugaCompendium = Bind(
+            ShowStatsInAugaCompendium = ConfigHelper.Bind(
                 config,
-                "9 - UI & Auga Integration",
+                "09 - UI & Auga Integration",
                 "ShowStatsInAugaCompendium",
                 false,
                 "Whether to also keep the raw Character Stats topic in Auga's Compendium alongside the Player panel tab. False keeps Auga's Compendium clean for dossiers and lore.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 27,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "9 - UI & Auga Integration"
             );
 
-            DossiersInCompendiumEnabled = Bind(
+            DossiersInCompendiumEnabled = ConfigHelper.Bind(
                 config,
-                "9 - UI & Auga Integration",
+                "09 - UI & Auga Integration",
                 "DossiersInCompendiumEnabled",
                 true,
                 "Integrate Creature Combat Dossiers into the Compendium topics list.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 26,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "9 - UI & Auga Integration"
             );
 
-            DossiersRequireTrophy = Bind(
+            DossiersRequireTrophy = ConfigHelper.Bind(
                 config,
-                "9 - UI & Auga Integration",
+                "09 - UI & Auga Integration",
                 "DossiersRequireTrophy",
                 true,
                 "If true, creature dossiers only unlock in the Compendium once the player has acquired that creature's trophy or slain it. False reveals all creature dossiers immediately.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 25,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "9 - UI & Auga Integration"
             );
 
-            EnrichAugaBestiary = Bind(
+            EnrichAugaBestiary = ConfigHelper.Bind(
                 config,
-                "9 - UI & Auga Integration",
+                "09 - UI & Auga Integration",
                 "EnrichAugaBestiary",
                 true,
                 "Enrich Auga's Bestiary stat cards with VikingLib poise thresholds, stagger recovery timers, cleave resistance, and body armor data.",
+                orphanedEntries,
+                ref migratedAny,
                 order: 24,
-                isAdminOnly: false
+                isAdminOnly: false,
+                legacySections: "9 - UI & Auga Integration"
             );
 
-            HubTheme = Bind(
+            HubTheme = ConfigHelper.Bind(
                 config,
                 "10 - VikingHub UI",
                 "HubTheme",
@@ -577,17 +724,17 @@ namespace VikingLib.Configuration
                 isAdminOnly: false
             );
 
-            HubToggleHotkey = Bind(
+            HubToggleHotkey = ConfigHelper.Bind(
                 config,
                 "10 - VikingHub UI",
                 "HubToggleHotkey",
-                new KeyboardShortcut(KeyCode.K),
+                new KeyboardShortcut(KeyCode.H),
                 "Direct hotkey to toggle the unified VikingHub UI in-game.",
                 order: 95,
                 isAdminOnly: false
             );
 
-            EnableBackdropBlur = Bind(
+            EnableBackdropBlur = ConfigHelper.Bind(
                 config,
                 "10 - VikingHub UI",
                 "EnableBackdropBlur",
@@ -597,7 +744,7 @@ namespace VikingLib.Configuration
                 isAdminOnly: false
             );
 
-            PauseInSingleplayer = Bind(
+            PauseInSingleplayer = ConfigHelper.Bind(
                 config,
                 "10 - VikingHub UI",
                 "PauseInSingleplayer",
@@ -607,7 +754,7 @@ namespace VikingLib.Configuration
                 isAdminOnly: false
             );
 
-            HubFont = Bind(
+            HubFont = ConfigHelper.Bind(
                 config,
                 "10 - VikingHub UI",
                 "HubFont",
@@ -617,7 +764,7 @@ namespace VikingLib.Configuration
                 isAdminOnly: false
             );
 
-            EnableLayoutValidator = Bind(
+            EnableLayoutValidator = ConfigHelper.Bind(
                 config,
                 "10 - VikingHub UI",
                 "EnableLayoutValidator",
@@ -629,26 +776,8 @@ namespace VikingLib.Configuration
 
             HubTheme.SettingChanged += (_, _) => OnHubAppearanceChanged?.Invoke();
             HubFont.SettingChanged += (_, _) => OnHubAppearanceChanged?.Invoke();
-        }
 
-        private static ConfigEntry<T> Bind<T>(
-            ConfigFile config,
-            string section,
-            string key,
-            T defaultValue,
-            string description,
-            int order = 0,
-            AcceptableValueBase? acceptableValues = null,
-            bool isAdminOnly = false)
-        {
-            var tags = new ConfigurationManagerAttributes
-            {
-                Order = order,
-                Category = section,
-                IsAdminOnly = isAdminOnly
-            };
-            var configDesc = new ConfigDescription(description, acceptableValues, tags);
-            return config.Bind(section, key, defaultValue, configDesc);
+            ConfigHelper.SaveIfMigrated(config, migratedAny);
         }
     }
 

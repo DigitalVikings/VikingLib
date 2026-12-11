@@ -8,7 +8,7 @@
     <AssemblyName>VikingLib</AssemblyName>
     <RootNamespace>VikingLib</RootNamespace>
     <Product>VikingLib</Product>
-    <Version>0.4.0</Version>
+    <Version>0.5.0</Version>
     <Authors>DigitalVikings</Authors>
     <LangVersion>11</LangVersion>
     <Nullable>enable</Nullable>
@@ -98,6 +98,10 @@
     </Reference>
     <Reference Include="UnityEngine.JSONSerializeModule">
       <HintPath>$(ValheimManagedPath)\UnityEngine.JSONSerializeModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(ValheimManagedPath)\Newtonsoft.Json.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Jotunn">

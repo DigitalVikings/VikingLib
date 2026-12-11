@@ -39,7 +39,7 @@ namespace VikingLib.UI.Hub
             if (VikingHubDialog.IsOpen)
             {
                 Player localPlayer = Player.m_localPlayer;
-                if (localPlayer == null || localPlayer.IsDead() || localPlayer.InCutscene() || localPlayer.IsTeleporting())
+                if (localPlayer == null || localPlayer.IsDead() || localPlayer.InCutscene() || localPlayer.IsTeleporting() || GameCamera.InFreeFly())
                 {
                     VikingHubDialog.ForceClose(playSound: false, reopenInventory: false);
                     return true;
@@ -88,6 +88,7 @@ namespace VikingLib.UI.Hub
                 try
                 {
                     __instance.Hide();
+                    __instance.GetComponent<Animator>()?.Update(10f);
                 }
                 finally
                 {
@@ -132,7 +133,7 @@ namespace VikingLib.UI.Hub
         private static bool CanOpenHubWithHotkey()
         {
             Player localPlayer = Player.m_localPlayer;
-            if (localPlayer == null || localPlayer.IsDead() || localPlayer.InCutscene() || localPlayer.IsTeleporting())
+            if (localPlayer == null || localPlayer.IsDead() || localPlayer.InCutscene() || localPlayer.IsTeleporting() || GameCamera.InFreeFly())
             {
                 return false;
             }

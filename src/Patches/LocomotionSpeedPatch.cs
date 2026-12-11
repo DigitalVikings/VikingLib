@@ -38,7 +38,8 @@ namespace VikingLib.Patches
         }
 
         /// <summary>
-        /// Evaluates run speed factor through 3-tier modifiers for Character and Player overrides.
+        /// Evaluates run speed factor through unified JogSpeed * RunSpeed 3-tier modifiers for Character and Player overrides.
+        /// JogSpeed is the master general movement multiplier; RunSpeed holds sprint-only bonuses.
         /// </summary>
         [HarmonyPatch(typeof(Character), "GetRunSpeedFactor")]
         [HarmonyPrefix]
@@ -46,7 +47,9 @@ namespace VikingLib.Patches
         {
             if (!ModConfig.ModEnabled.Value || !ModConfig.EnableCharacterStats.Value) return true;
 
-            __result = CharacterStatManager.GetStat(__instance, CharacterStatType.RunSpeed);
+            float jogFactor = CharacterStatManager.GetStat(__instance, CharacterStatType.JogSpeed);
+            float runFactor = CharacterStatManager.GetStat(__instance, CharacterStatType.RunSpeed);
+            __result = jogFactor * runFactor;
             return false;
         }
 
@@ -62,12 +65,15 @@ namespace VikingLib.Patches
 
             if (!ModConfig.ModEnabled.Value || !ModConfig.EnableCharacterStats.Value) return true;
 
-            __result = CharacterStatManager.GetStat(__instance, CharacterStatType.RunSpeed);
+            float jogFactor = CharacterStatManager.GetStat(__instance, CharacterStatType.JogSpeed);
+            float runFactor = CharacterStatManager.GetStat(__instance, CharacterStatType.RunSpeed);
+            __result = jogFactor * runFactor;
             return false;
         }
 
         /// <summary>
-        /// Intercepts crouch / sneak speed assignment in Character.UpdateWalking.
+        /// Intercepts walk and crouch/sneak speed assignments in Character.UpdateWalking
+        /// so both scale cleanly by the master JogSpeed factor alongside their dedicated stats.
         /// </summary>
         [HarmonyPatch(typeof(Character), "UpdateWalking")]
         [HarmonyTranspiler]
@@ -75,15 +81,32 @@ namespace VikingLib.Patches
         {
             var matcher = new CodeMatcher(instructions);
 
-            matcher.MatchForward(false,
-                new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(Character), "m_crouchSpeed")));
+            matcher.Start().MatchForward(false,
+                new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(Character), "m_walkSpeed")));
+            if (matcher.IsValid)
+            {
+                matcher.Set(OpCodes.Call, AccessTools.Method(typeof(LocomotionSpeedPatch), nameof(GetWalkSpeed)));
+            }
 
+            matcher.Start().MatchForward(false,
+                new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(Character), "m_crouchSpeed")));
             if (matcher.IsValid)
             {
                 matcher.Set(OpCodes.Call, AccessTools.Method(typeof(LocomotionSpeedPatch), nameof(GetCrouchSpeed)));
             }
 
             return matcher.InstructionEnumeration();
+        }
+
+        public static float GetWalkSpeed(Character character)
+        {
+            if (!ModConfig.ModEnabled.Value || !ModConfig.EnableCharacterStats.Value)
+            {
+                return character.m_walkSpeed;
+            }
+
+            float jogFactor = CharacterStatManager.GetStat(character, CharacterStatType.JogSpeed);
+            return CharacterStatManager.GetStat(character, CharacterStatType.WalkSpeed) * jogFactor;
         }
 
         public static float GetCrouchSpeed(Character character)
@@ -93,7 +116,8 @@ namespace VikingLib.Patches
                 return character.m_crouchSpeed;
             }
 
-            return CharacterStatManager.GetStat(character, CharacterStatType.CrouchSpeed);
+            float jogFactor = CharacterStatManager.GetStat(character, CharacterStatType.JogSpeed);
+            return CharacterStatManager.GetStat(character, CharacterStatType.CrouchSpeed) * jogFactor;
         }
 
         /// <summary>

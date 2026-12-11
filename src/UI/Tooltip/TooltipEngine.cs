@@ -135,6 +135,14 @@ namespace VikingLib.UI.Tooltip
         }
 
         /// <summary>
+        /// Formats a signed percentage value cleanly (e.g. -5%, -7.5%, +3%, 0%).
+        /// </summary>
+        internal static string FormatSignedPercent(float percent)
+        {
+            return $"{percent:+0.#;-0.#;0}%";
+        }
+
+        /// <summary>
         /// Determines whether the extended combat dossier is currently active (Hold or Toggle).
         /// </summary>
         public static bool IsExpanded()
@@ -224,6 +232,16 @@ namespace VikingLib.UI.Tooltip
             {
                 string moveStr = (item.m_shared.m_movementModifier * 100f).ToString("+0;-0");
                 sb.Append($"\n$item_movement_modifier: <color=orange>{moveStr}%</color>");
+
+                if (GetLocalPlayerSafe() is Player localPlayer)
+                {
+                    float totalMoveMod = localPlayer.GetEquipmentMovementModifier();
+                    if (Mathf.Abs(totalMoveMod - item.m_shared.m_movementModifier) > 0.001f)
+                    {
+                        string totalStr = FormatSignedPercent(totalMoveMod * 100f);
+                        sb.Append($" ($item_total: <color=yellow>{totalStr}</color>)");
+                    }
+                }
             }
 
             // 7. Equip Status Effect
@@ -540,6 +558,11 @@ namespace VikingLib.UI.Tooltip
                 sb.Append($"\n$item_backstab: <color=orange>{ambushBonus:F1}x</color>");
             }
 
+            if (Mathf.Abs(item.m_shared.m_movementModifier) > 0.001f)
+            {
+                string moveStr = (item.m_shared.m_movementModifier * 100f).ToString("+0;-0");
+                sb.Append($"\n$item_movement_modifier: <color=orange>{moveStr}%</color>");
+            }
 
             if (item.m_shared.m_equipStatusEffect != null)
             {

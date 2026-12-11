@@ -512,51 +512,17 @@ namespace VikingLib.StatusEffects
                 return existing;
             }
 
-            // 1. Try loading from embedded assembly resource
-            try
+            // 1. Try loading from disk or embedded assembly resource
+            var loadedSprite = VikingLib.UI.AssetLoader.LoadSpriteFromDiskOrEmbedded(
+                typeof(StatusEffectIconFactory).Assembly,
+                "icons/se_wounded",
+                "VikingLib.assets",
+                "VikingLib");
+            if (loadedSprite != null)
             {
-                var asm = System.Reflection.Assembly.GetExecutingAssembly();
-                using var stream = asm.GetManifestResourceStream("VikingLib.assets.icons.se_wounded.png");
-                if (stream != null)
-                {
-                    byte[] buffer = new byte[stream.Length];
-                    stream.Read(buffer, 0, buffer.Length);
-
-                    var loadedTex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                    if (ImageConversion.LoadImage(loadedTex, buffer))
-                    {
-                        var loadedSprite = CreateSpriteFromTexture(loadedTex);
-                        if (loadedSprite != null)
-                        {
-                            _iconCache[CanonicalStatusEffects.WoundedId] = loadedSprite;
-                            return loadedSprite;
-                        }
-                    }
-                }
+                _iconCache[CanonicalStatusEffects.WoundedId] = loadedSprite;
+                return loadedSprite;
             }
-            catch { }
-
-            // 2. Try loading from disk in BepInEx plugin assets
-            try
-            {
-                string pluginDir = System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? "";
-                string diskPath = System.IO.Path.Combine(pluginDir, "assets", "icons", "se_wounded.png");
-                if (System.IO.File.Exists(diskPath))
-                {
-                    byte[] bytes = System.IO.File.ReadAllBytes(diskPath);
-                    var diskTex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                    if (ImageConversion.LoadImage(diskTex, bytes))
-                    {
-                        var diskSprite = CreateSpriteFromTexture(diskTex);
-                        if (diskSprite != null)
-                        {
-                            _iconCache[CanonicalStatusEffects.WoundedId] = diskSprite;
-                            return diskSprite;
-                        }
-                    }
-                }
-            }
-            catch { }
 
             // 3. Procedural fallback
             try

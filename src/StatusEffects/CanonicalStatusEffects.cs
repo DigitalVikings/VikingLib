@@ -63,9 +63,7 @@ namespace VikingLib.StatusEffects
                 .WithTooltip("Locomotion severely impaired and jump apex reduced.")
                 .WithIcon(StatusEffectIconFactory.GetCrippleIcon())
                 .AsMultiSlice(SliceAggregationMode.Sum, maxSlices: 0, defaultSliceValue: 0.25f, defaultDuration: 8.0f)
-                .WithSliceMultiplier(CharacterStats.RunSpeed, c => 1.0f / (1.0f + c))
                 .WithSliceMultiplier(CharacterStats.JogSpeed, c => 1.0f / (1.0f + c))
-                .WithSliceMultiplier(CharacterStats.WalkSpeed, c => 1.0f / (1.0f + c))
                 .WithSliceMultiplier(CharacterStats.JumpHeight, c => 1.0f / (1.0f + c))
                 .WithSliceIconFormat(SliceIconFormat.NegativePercent)
                 .BuildAndRegister();

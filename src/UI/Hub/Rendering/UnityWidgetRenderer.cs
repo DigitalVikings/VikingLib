@@ -236,8 +236,23 @@ namespace VikingLib.UI.Hub.Rendering
                 HeroHeaderNode hh => RenderHeroHeader(hh, parent, theme, font),
                 ButtonNode btn => RenderButton(btn, parent, theme, font, onButtonClicked),
                 TextNode txt => RenderText(txt, parent, theme, font),
+                CustomViewNode cv => RenderCustomView(cv, parent),
                 _ => null
             };
+        }
+
+        private RectTransform RenderCustomView(CustomViewNode node, Transform parent)
+        {
+            var go = CreateRectObj(string.IsNullOrEmpty(node.Id) ? "CustomView" : node.Id, parent);
+            var rt = go.GetComponent<RectTransform>();
+            var le = go.AddComponent<LayoutElement>();
+            le.flexibleWidth = 1f;
+            le.flexibleHeight = 1f;
+            if (node.MinHeight.HasValue) le.minHeight = node.MinHeight.Value;
+            if (node.FixedHeight.HasValue) le.preferredHeight = node.FixedHeight.Value;
+
+            node.RenderInto?.Invoke(rt);
+            return rt;
         }
 
         private RectTransform RenderMasterDetail(
@@ -2007,6 +2022,7 @@ namespace VikingLib.UI.Hub.Rendering
                 "increased" => ToUnityColor(theme.InfoText),
                 "multiplier" => ToUnityColor(theme.Accent),
                 "negative" => ToUnityColor(theme.NegativeText),
+                "muted" => ToUnityColor(theme.TextMuted),
                 _ => ToUnityColor(theme.TextPrimary)
             };
         }

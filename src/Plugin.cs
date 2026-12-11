@@ -4,6 +4,7 @@ using HarmonyLib;
 using Jotunn.Managers;
 using VikingLib.Combat.Telemetry;
 using VikingLib.Configuration;
+using VikingLib.Equipment;
 using VikingLib.StatusEffects;
 using VikingLib.UI.Auga;
 using VikingLib.UI.Hub;
@@ -17,7 +18,7 @@ namespace VikingLib
     {
         public const string ModGuid = "com.digitalvikings.vikinglib";
         public const string ModName = "VikingLib";
-        public const string ModVersion = "0.4.0";
+        public const string ModVersion = "0.5.0";
 
         public static VikingLibPlugin Instance { get; private set; } = null!;
         public static ManualLogSource Log { get; internal set; } = null!;
@@ -42,8 +43,9 @@ namespace VikingLib
             // Register built-in Character Stats tab in the unified VikingHub
             VikingHubRegistry.RegisterTab(new CharacterStatsHubTab());
 
-            // Initialize canonical status effects
+            // Initialize canonical status effects and equipment behavior bridge
             CanonicalStatusEffects.Init();
+            EquipmentBehaviorBridge.Init();
 
             // Register in-game terminal debug commands
             CommandManager.Instance.AddConsoleCommand(new TraceConsoleCommand());

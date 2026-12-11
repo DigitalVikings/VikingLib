@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace VikingLib.UI.Hub.Core
 {
@@ -400,5 +401,13 @@ namespace VikingLib.UI.Hub.Core
         public string Text { get; set; } = string.Empty;
         public TextStyle Style { get; set; } = TextStyle.Body;
         public TextAlign Align { get; set; } = TextAlign.Left;
+    }
+
+    /// <summary>
+    /// Host node allowing a tab to render custom Unity UI directly inside a structured layout.
+    /// </summary>
+    public sealed class CustomViewNode : HubNode
+    {
+        public Action<RectTransform>? RenderInto { get; set; }
     }
 }

@@ -79,6 +79,7 @@ namespace VikingLib.Stats
         ParryMultiplier,
         ParryWindow,
         StaggerResistance,             // Poise stability multiplier on stagger threshold (base 1.0x, Tier 2 & 3 only)
+        StaggerDuration,               // Multiplier on stagger duration received (base 1.0x, Tier 2 & 3 only)
 
         // --- Continuous Damage Resistances (Tier 3 Multipliers ONLY, default 1.0x = 100% Damage Taken) ---
         ResistancePhysical,            // Umbrella resistance multiplying incoming Blunt, Slash, and Pierce

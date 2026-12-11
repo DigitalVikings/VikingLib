@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using Newtonsoft.Json;
 using UnityEngine;
 using VikingLib.Configuration;
 using VikingLib.Stats;
@@ -157,7 +158,7 @@ namespace VikingLib.Patches
             {
                 try
                 {
-                    string json = JsonUtility.ToJson(container);
+                    string json = JsonConvert.SerializeObject(container);
                     __instance.m_customData[CustomDataKey] = json;
                 }
                 catch (Exception ex)
@@ -187,10 +188,10 @@ namespace VikingLib.Patches
             // Immediately clear customData to avoid reapplication loops or stale state
             __instance.m_customData.Remove(CustomDataKey);
 
-            SavedStatusEffectsContainer container;
+            SavedStatusEffectsContainer? container;
             try
             {
-                container = JsonUtility.FromJson<SavedStatusEffectsContainer>(rawJson);
+                container = JsonConvert.DeserializeObject<SavedStatusEffectsContainer>(rawJson);
             }
             catch (Exception ex)
             {

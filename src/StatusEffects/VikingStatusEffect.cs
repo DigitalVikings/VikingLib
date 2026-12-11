@@ -851,7 +851,16 @@ namespace VikingLib.StatusEffects
                 }
                 else
                 {
-                    value = def.ModifiersScaleWithStacks ? bp.ValuePerStack * CurrentStacks : bp.ValuePerStack;
+                    if (def.ModifiersScaleWithStacks)
+                    {
+                        value = bp.Tier == ModifierTier.Multiplier
+                            ? Mathf.Pow(bp.ValuePerStack, CurrentStacks)
+                            : bp.ValuePerStack * CurrentStacks;
+                    }
+                    else
+                    {
+                        value = bp.ValuePerStack;
+                    }
                 }
 
                 string source = string.IsNullOrEmpty(bp.Source) ? effectLabel : bp.Source;

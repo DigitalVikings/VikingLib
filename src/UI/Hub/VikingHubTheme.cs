@@ -41,7 +41,6 @@ namespace VikingLib.UI.Hub
 
         private static TMP_FontAsset? _cachedFont;
         private static bool _spritesInitialized;
-        private static readonly Dictionary<string, Sprite> _embeddedSpriteCache = new(StringComparer.OrdinalIgnoreCase);
 
         public static Sprite WhitePixel { get; private set; } = null!;
         public static Sprite HeaderBanner { get; private set; } = null!;
@@ -88,62 +87,7 @@ namespace VikingLib.UI.Hub
         /// </summary>
         public static Sprite? LoadEmbeddedSprite(Assembly assembly, string resourceSuffix)
         {
-            if (assembly == null || string.IsNullOrWhiteSpace(resourceSuffix)) return null;
-
-            string cacheKey = $"{assembly.FullName}|{resourceSuffix}";
-            if (_embeddedSpriteCache.TryGetValue(cacheKey, out var cached) && cached != null)
-            {
-                return cached;
-            }
-
-            try
-            {
-                string[] resourceNames = assembly.GetManifestResourceNames();
-                string? matchedName = null;
-                for (int i = 0; i < resourceNames.Length; i++)
-                {
-                    if (resourceNames[i].EndsWith(resourceSuffix, StringComparison.OrdinalIgnoreCase))
-                    {
-                        matchedName = resourceNames[i];
-                        break;
-                    }
-                }
-
-                if (matchedName == null) return null;
-
-                using Stream? stream = assembly.GetManifestResourceStream(matchedName);
-                if (stream == null) return null;
-
-                using var ms = new MemoryStream();
-                stream.CopyTo(ms);
-                byte[] bytes = ms.ToArray();
-                if (bytes.Length == 0) return null;
-
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: false)
-                {
-                    filterMode = FilterMode.Bilinear,
-                    wrapMode = TextureWrapMode.Clamp
-                };
-
-                if (!ImageConversion.LoadImage(tex, bytes, markNonReadable: true))
-                {
-                    UnityEngine.Object.Destroy(tex);
-                    return null;
-                }
-
-                var sprite = Sprite.Create(
-                    tex,
-                    new Rect(0f, 0f, tex.width, tex.height),
-                    new Vector2(0.5f, 0.5f),
-                    100f);
-
-                _embeddedSpriteCache[cacheKey] = sprite;
-                return sprite;
-            }
-            catch
-            {
-                return null;
-            }
+            return AssetLoader.LoadEmbeddedSprite(assembly, resourceSuffix);
         }
 
         /// <summary>

@@ -439,7 +439,7 @@ namespace VikingLib.UI.Hub
             var equipped = CharacterStatsHelper.GetEquippedItems(player);
             for (int i = 0; i < equipped.Count; i++)
             {
-                ItemDrop.ItemData item = equipped[i];
+                ItemDrop.ItemData? item = equipped[i];
                 if (item?.m_shared?.m_damageModifiers == null) continue;
 
                 foreach (HitData.DamageModPair mod in item.m_shared.m_damageModifiers)
@@ -596,11 +596,12 @@ namespace VikingLib.UI.Hub
         {
             var card = new CardNode { Id = "Card_Mobility", Title = "Mobility", IconKey = "cat_mobility" };
 
+            StatTrace jogTrace = CharacterStatManager.GetTrace(player, CharacterStatType.JogSpeed);
             AddVelocityRow(card, player, ctx, query, hasSearch, CharacterStatType.JogSpeed, "Jog Speed", player.m_speed);
-            AddVelocityRow(card, player, ctx, query, hasSearch, CharacterStatType.RunSpeed, "Sprint Speed", player.m_runSpeed);
-            AddVelocityRow(card, player, ctx, query, hasSearch, CharacterStatType.WalkSpeed, "Walk Speed", player.m_walkSpeed);
-            AddVelocityRow(card, player, ctx, query, hasSearch, CharacterStatType.CrouchSpeed, "Crouch Speed", player.m_crouchSpeed);
-            AddVelocityRow(card, player, ctx, query, hasSearch, CharacterStatType.SwimSpeed, "Swim Speed", player.m_swimSpeed);
+            AddInheritedVelocityRow(card, player, ctx, query, hasSearch, CharacterStatType.RunSpeed, "Sprint Speed", jogTrace, player.m_runSpeed);
+            AddInheritedVelocityRow(card, player, ctx, query, hasSearch, CharacterStatType.WalkSpeed, "Walk Speed", jogTrace, baseVelocity: null);
+            AddInheritedVelocityRow(card, player, ctx, query, hasSearch, CharacterStatType.CrouchSpeed, "Crouch Speed", jogTrace, baseVelocity: null);
+            AddStatRow(card, player, ctx, query, hasSearch, CharacterStatType.SwimSpeed, "Swim Speed", "m/s");
             AddStatRowIfModified(card, player, ctx, query, hasSearch, CharacterStatType.JumpHeight, "Jump Apex Height", "m", 1.7f);
             AddStatRowIfModified(card, player, ctx, query, hasSearch, CharacterStatType.Concealment, "Stealth Concealment", "x", 1f);
             AddStatRowIfModified(card, player, ctx, query, hasSearch, CharacterStatType.SprintEfficiency, "Sprint Efficiency", "+%", 0f);
@@ -703,6 +704,11 @@ namespace VikingLib.UI.Hub
             AddRowFromTrace(card, ctx, query, hasSearch, $"stat_{statType}", trace, label, unit, trace.FinalValue);
         }
 
+        /// <summary>
+        /// Displays a multiplier-space speed stat (e.g. <see cref="CharacterStatType.JogSpeed"/>,
+        /// whose <see cref="StatTrace.BaseValue"/> is <c>1.0</c>) scaled into physical <c>m/s</c>
+        /// by <paramref name="baseVelocity"/>.
+        /// </summary>
         private static void AddVelocityRow(
             CardNode card,
             Player player,
@@ -717,6 +723,60 @@ namespace VikingLib.UI.Hub
             float finalVelocity = baseVelocity * trace.FinalValue;
             float baseDisplay = baseVelocity * trace.BaseValue;
             AddRowFromTrace(card, ctx, query, hasSearch, $"stat_{statType}", trace, label, "m/s", finalVelocity, baseDisplay);
+        }
+
+        /// <summary>
+        /// Displays a locomotion speed row that inherits the master <see cref="CharacterStatType.JogSpeed"/>
+        /// factor (<c>Sprint</c>, <c>Walk</c>, <c>Crouch</c>).
+        /// When <paramref name="baseVelocity"/> is non-null (multiplier-space stats such as <c>RunSpeed</c>),
+        /// the stat is scaled by <paramref name="baseVelocity"/>; otherwise the stat's own physical <c>m/s</c>
+        /// baseline is used directly.
+        /// </summary>
+        private static void AddInheritedVelocityRow(
+            CardNode card,
+            Player player,
+            HubViewContext ctx,
+            string query,
+            bool hasSearch,
+            CharacterStatType statType,
+            string label,
+            StatTrace jogTrace,
+            float? baseVelocity)
+        {
+            StatTrace trace = CharacterStatManager.GetTrace(player, statType);
+            float jogFactor = jogTrace.FinalValue;
+            float baseDisplay = baseVelocity.HasValue ? baseVelocity.Value * trace.BaseValue : trace.BaseValue;
+            float finalVelocity = (baseVelocity.HasValue ? baseVelocity.Value * trace.FinalValue : trace.FinalValue) * jogFactor;
+
+            bool jogModified = HasModifiers(jogTrace) || Mathf.Abs(jogFactor - 1f) > 0.001f;
+            bool modified = HasModifiers(trace) || jogModified;
+            bool matches = !hasSearch || label.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+            string rowId = $"stat_{statType}";
+
+            StatBreakdown? breakdown = null;
+            if (modified)
+            {
+                breakdown = BuildBreakdown(trace, isEfficiency: false, unit: "m/s", baseDisplayVal: baseDisplay);
+                if (jogModified)
+                {
+                    breakdown.Entries.Insert(1, new StatBreakdownEntry(
+                        "Jog Speed",
+                        $"x{jogFactor:F2}",
+                        GetMultiplierTone(jogFactor, lowerIsBetter: false)));
+                }
+            }
+
+            card.Children.Add(new StatRowNode
+            {
+                Id = rowId,
+                Label = label,
+                Value = FormatValue(finalVelocity, "m/s", isEfficiency: false),
+                Highlight = modified,
+                IsDimmed = hasSearch && !matches,
+                IsSearchMatch = hasSearch && matches,
+                IsExpanded = modified && ctx.IsExpanded(rowId),
+                Breakdown = breakdown
+            });
         }
 
         private static void AddRowFromTrace(
