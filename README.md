@@ -1,3 +1,5 @@
+> **Archived & Moved**: Development of **VikingLib** has moved to the [DigitalVikings-Valheim](https://github.com/DigitalVikings/DigitalVikings-Valheim/tree/main/mods/VikingLib) monorepo. This repository is archived for historical reference.
+
 # VikingLib
 
 **VikingLib** is a modular combat mechanics, character statistic, and damage calculation framework for Valheim. It decouples Valheim's combat, poise, status effect, and stat systems from monolithic vanilla methods, providing a deterministic foundation for combat overhauls, RPG progression, weapon packs, and perk mods.
