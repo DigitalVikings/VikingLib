@@ -68,6 +68,21 @@ namespace VikingLib.Combat.Attacks
         public float? EitrCost { get; set; }
 
         /// <summary>
+        /// Optional attack arc angle override in degrees (default null = inherit from native attack).
+        /// </summary>
+        public float? AngleDegrees { get; set; }
+
+        /// <summary>
+        /// Optional attack reach override in meters (default null = inherit from native attack).
+        /// </summary>
+        public float? ReachMeters { get; set; }
+
+        /// <summary>
+        /// Optional explicit ranged/projectile flag override (default null = inherit from archetype/native attack).
+        /// </summary>
+        public bool? IsRanged { get; set; }
+
+        /// <summary>
         /// Optional attack-specific trait or modifier label (e.g. "Stagger damage").
         /// </summary>
         public string? TraitLabel { get; set; }

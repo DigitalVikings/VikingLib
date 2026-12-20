@@ -221,15 +221,17 @@ namespace VikingLib.Combat.Defense
         /// <summary>
         /// Converts a vanilla discrete DamageModifier enum to a continuous float multiplier.
         /// </summary>
-        public static float ToFloatMultiplier(HitData.DamageModifier mod) => mod switch
+        public static float ToFloatMultiplier(HitData.DamageModifier mod) => (int)mod switch
         {
-            HitData.DamageModifier.Immune => 0f,
-            HitData.DamageModifier.VeryResistant => 0.25f,
-            HitData.DamageModifier.Resistant => 0.5f,
-            HitData.DamageModifier.Normal => 1.0f,
-            HitData.DamageModifier.Weak => 1.5f,
-            HitData.DamageModifier.VeryWeak => 2.0f,
-            HitData.DamageModifier.Ignore => 0f,
+            3 => 0f,     // Immune
+            4 => 0f,     // Ignore
+            5 => 0.25f,  // VeryResistant
+            1 => 0.5f,   // Resistant
+            7 => 0.75f,  // SlightlyResistant
+            0 => 1.0f,   // Normal
+            8 => 1.25f,  // SlightlyWeak
+            2 => 1.5f,   // Weak
+            6 => 2.0f,   // VeryWeak
             _ => 1.0f
         };
 

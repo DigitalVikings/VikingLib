@@ -164,69 +164,103 @@ namespace VikingLib.Patches
         {
             var matcher = new CodeMatcher(instructions);
 
-            // 1. Target stamina regen calculation: from ldfld m_staminaRegen (IL_0085) to second stloc.3 (IL_00C2)
+            // 1. Target stamina regen calculation dynamically (captures actual actionFactor & regenRate locals so
+            //    Valheim updates adding new local variables can never silently break local-index alignment).
             matcher.MatchForward(false,
                 new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(Player), "m_staminaRegen")),
                 new CodeMatch(OpCodes.Ldc_R4, 1f));
 
+            bool patchedStamina = false;
             if (matcher.IsValid)
             {
-                // matcher.Pos is at IL_0085 (ldfld m_staminaRegen).
-                // Do NOT advance back to ldarg.0 (IL_0084)! IL_0084 carries the branch target label from IL_007C.
-                // ldarg.0 already pushes `player` onto the evaluation stack.
+                // Capture actionFactor ldloc immediately after `ldfld m_staminaRegenTimeMultiplier; mul; add`
+                var actMatcher = matcher.Clone();
+                actMatcher.MatchForward(false,
+                    new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(Player), "m_staminaRegenTimeMultiplier")),
+                    new CodeMatch(OpCodes.Mul),
+                    new CodeMatch(OpCodes.Add));
 
                 var endMatcher = matcher.Clone();
                 endMatcher.MatchForward(false,
                     new CodeMatch(OpCodes.Callvirt, AccessTools.Method(typeof(SEMan), nameof(SEMan.ModifyStaminaRegen), new[] { typeof(float).MakeByRefType() })));
 
-                if (endMatcher.IsValid)
+                if (actMatcher.IsValid && endMatcher.IsValid)
                 {
-                    endMatcher.MatchForward(false, new CodeMatch(OpCodes.Stloc_3));
+                    actMatcher.Advance(3); // land on `ldloc*` for actionFactor (num)
+                    CodeInstruction actionFactorLdloc = new(actMatcher.Opcode, actMatcher.Operand);
+
+                    endMatcher.MatchForward(false, new CodeMatch(ci => ci.IsStloc()));
                     if (endMatcher.IsValid)
                     {
-                        int count = (endMatcher.Pos - matcher.Pos) + 1; // Include stloc.3
+                        CodeInstruction regenStloc = new(endMatcher.Opcode, endMatcher.Operand);
+                        int count = (endMatcher.Pos - matcher.Pos) + 1;
                         var labels = matcher.Labels;
                         matcher.RemoveInstructions(count);
+                        actionFactorLdloc.labels.AddRange(labels);
                         matcher.Insert(
-                            new CodeInstruction(OpCodes.Ldloc_2) { labels = labels }, // action factor V_2
+                            actionFactorLdloc,
                             new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(PlayerStatsPatch), nameof(CalculateStaminaRegenRate))),
-                            new CodeInstruction(OpCodes.Stloc_3) // store in V_3
+                            regenStloc
                         );
+                        patchedStamina = true;
                     }
                 }
             }
+            if (!patchedStamina)
+            {
+                VikingLibPlugin.Log.LogError("[PlayerStatsPatch] Failed to patch Player.UpdateStats(float) stamina regen block!");
+            }
 
-            // 2. Target eitr regen calculation: from ldfld m_eiterRegen (IL_01DC) to second stloc.s V_11 (IL_0221)
+            // 2. Target eitr regen calculation dynamically (same update-resilient local capture).
             matcher.Start();
             matcher.MatchForward(false,
                 new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(Player), "m_eiterRegen")),
                 new CodeMatch(OpCodes.Ldc_R4, 1f));
 
+            bool patchedEitr = false;
             if (matcher.IsValid)
             {
-                // matcher.Pos is at IL_01DC (ldfld m_eiterRegen).
-                // Do NOT advance back to ldarg.0 (IL_01DB)! IL_01DB carries the branch target label from IL_01D2.
-                // ldarg.0 already pushes `player` onto the evaluation stack.
+                // Capture actionFactor ldloc immediately after second `ldfld m_eiterRegen; mul; add`
+                var actMatcher = matcher.Clone();
+                actMatcher.Advance(2);
+                actMatcher.MatchForward(false,
+                    new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(Player), "m_eiterRegen")),
+                    new CodeMatch(OpCodes.Mul),
+                    new CodeMatch(OpCodes.Add));
 
                 var endMatcher = matcher.Clone();
                 endMatcher.MatchForward(false,
                     new CodeMatch(OpCodes.Callvirt, AccessTools.Method(typeof(SEMan), nameof(SEMan.ModifyEitrRegen), new[] { typeof(float).MakeByRefType() })));
 
-                if (endMatcher.IsValid)
+                if (actMatcher.IsValid && endMatcher.IsValid)
                 {
-                    endMatcher.MatchForward(false, new CodeMatch(OpCodes.Stloc_S, (byte)11));
+                    actMatcher.Advance(3); // land on `ldloc*` for actionFactor (num4)
+                    CodeInstruction actionFactorLdloc = new(actMatcher.Opcode, actMatcher.Operand);
+
+                    // After ModifyEitrRegen, skip GetEquipmentEitrRegenModifier's add+stloc, land on the final mul + stloc for num5
+                    endMatcher.MatchForward(false,
+                        new CodeMatch(OpCodes.Mul),
+                        new CodeMatch(ci => ci.IsStloc()));
                     if (endMatcher.IsValid)
                     {
-                        int count = (endMatcher.Pos - matcher.Pos) + 1; // Include stloc.s 11
+                        endMatcher.Advance(1); // land on the final `stloc*` for eitrRegenRate (num5)
+                        CodeInstruction regenStloc = new(endMatcher.Opcode, endMatcher.Operand);
+                        int count = (endMatcher.Pos - matcher.Pos) + 1;
                         var labels = matcher.Labels;
                         matcher.RemoveInstructions(count);
+                        actionFactorLdloc.labels.AddRange(labels);
                         matcher.Insert(
-                            new CodeInstruction(OpCodes.Ldloc_S, (byte)10) { labels = labels }, // action factor V_10
+                            actionFactorLdloc,
                             new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(PlayerStatsPatch), nameof(CalculateEitrRegenRate))),
-                            new CodeInstruction(OpCodes.Stloc_S, (byte)11) // store in V_11
+                            regenStloc
                         );
+                        patchedEitr = true;
                     }
                 }
+            }
+            if (!patchedEitr)
+            {
+                VikingLibPlugin.Log.LogError("[PlayerStatsPatch] Failed to patch Player.UpdateStats(float) eitr regen block!");
             }
 
             return matcher.InstructionEnumeration();
@@ -243,6 +277,20 @@ namespace VikingLib.Patches
                 float seMult = 1f;
                 player.GetSEMan()?.ModifyStaminaRegen(ref seMult);
                 return dyn * seMult;
+            }
+
+            // In AlwaysOn (zero lockout) mode, weapon attacks and dodges do not pause stamina regeneration;
+            // still respect encumbered, swimming in deep water, wall-running, and blocking (0.8x).
+            if (actionFactor <= 0.001f)
+            {
+                CharacterStatManager.GetEffectiveStaminaRegenProfile(player, out _, out _, out float lockoutDelay);
+                if (lockoutDelay <= 0.001f &&
+                    (player.InAttack() || player.InDodge()) &&
+                    !player.IsEncumbered() &&
+                    !(player.IsSwimming() && !player.IsOnGround()))
+                {
+                    actionFactor = player.IsBlocking() ? 0.8f : 1.0f;
+                }
             }
 
             float regen = CharacterStatManager.GetStat(player, CharacterStatType.StaminaRegen);

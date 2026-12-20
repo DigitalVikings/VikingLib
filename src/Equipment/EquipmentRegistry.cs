@@ -167,7 +167,10 @@ namespace VikingLib.Equipment
                 ItemDrop.ItemData.ItemType.Consumable => (shared.m_food > 0f || shared.m_foodStamina > 0f || shared.m_foodEitr > 0f)
                     ? EquipmentIds.Food
                     : EquipmentIds.Mead,
-                ItemDrop.ItemData.ItemType.Ammo => shared.m_ammoType == "$ammo_bolts" ? EquipmentIds.Bolt : EquipmentIds.Arrow,
+                ItemDrop.ItemData.ItemType.Ammo => string.Equals(shared.m_ammoType, "$item_fishingbait", StringComparison.OrdinalIgnoreCase)
+                    ? EquipmentIds.FishingBait
+                    : (string.Equals(shared.m_ammoType, "$ammo_bolts", StringComparison.OrdinalIgnoreCase) ? EquipmentIds.Bolt : EquipmentIds.Arrow),
+                ItemDrop.ItemData.ItemType.AmmoNonEquipable => EquipmentIds.TurretAmmo,
                 ItemDrop.ItemData.ItemType.Trophy => EquipmentIds.Trophy,
                 ItemDrop.ItemData.ItemType.Material => EquipmentIds.Material,
                 ItemDrop.ItemData.ItemType.OneHandedWeapon or

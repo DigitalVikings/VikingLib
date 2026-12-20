@@ -8,7 +8,6 @@ namespace VikingLib.UI.Dossiers
     /// <summary>
     /// Hooks into TextsDialog (Hugin's Compendium) to inject registered Creature Combat Dossiers
     /// into the topics list.
-    /// Works seamlessly in vanilla Valheim and under Project Auga's Compendium dialog.
     /// </summary>
     [HarmonyPatch]
     public static class CompendiumDossierPatch

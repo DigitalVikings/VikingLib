@@ -145,7 +145,7 @@ namespace VikingLib.UI.Dossiers
         }
 
         /// <summary>
-        /// Generates a compact, high-signal combat summary designed to enrich Auga's Bestiary stat cards.
+        /// Generates a compact, high-signal combat summary for creature stat cards.
         /// </summary>
         public static string FormatBestiaryCombatSummary(Character character)
         {

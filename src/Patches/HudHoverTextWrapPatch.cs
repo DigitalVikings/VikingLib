@@ -4,7 +4,7 @@ namespace VikingLib.Patches
 {
     /// <summary>
     /// Ensures hover text word-wrapping is enabled on Hud.m_hoverName.
-    /// Fixes text clipping and horizontal screen overflow under UI overhauls such as Project Auga,
+    /// Fixes text clipping and horizontal screen overflow under UI overhauls
     /// whose custom HUD prefab sets m_TextWrappingMode = NoWrap with Overflow mode.
     /// </summary>
     [HarmonyPatch(typeof(Hud), "Awake")]

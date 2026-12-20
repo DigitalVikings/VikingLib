@@ -4,6 +4,14 @@ using VikingLib.Combat.Telemetry;
 
 namespace VikingLib.Configuration
 {
+    public enum StaminaRegenMode
+    {
+        Vanilla = 0,
+        Flat = 1,
+        AlwaysOn = 2,
+        Custom = 3
+    }
+
     public static class ModConfig
     {
         public static ConfigEntry<bool> ModEnabled { get; private set; } = null!;
@@ -25,6 +33,10 @@ namespace VikingLib.Configuration
         public static ConfigEntry<bool> EnableCharacterStats { get; private set; } = null!;
         public static ConfigEntry<float> HealthRegenCombatDelay { get; private set; } = null!;
         public static ConfigEntry<float> HealthRegenCombatCooldownMultiplier { get; private set; } = null!;
+        public static ConfigEntry<StaminaRegenMode> StaminaRegenPreset { get; private set; } = null!;
+        public static ConfigEntry<float> StaminaRegenBase { get; private set; } = null!;
+        public static ConfigEntry<float> StaminaRegenLowMultiplier { get; private set; } = null!;
+        public static ConfigEntry<float> StaminaRegenLockoutDelay { get; private set; } = null!;
         public static ConfigEntry<bool> ShowStatsInGlossary { get; private set; } = null!;
         public static ConfigEntry<float> GlossaryRefreshInterval { get; private set; } = null!;
         public static ConfigEntry<bool> StaggerOverhaulEnabled { get; private set; } = null!;
@@ -50,12 +62,8 @@ namespace VikingLib.Configuration
         public static ConfigEntry<StaggerBarDisplayMode> EnemyStatusEffectsMode { get; private set; } = null!;
         public static ConfigEntry<bool> EnemyStatusEffectsShowText { get; private set; } = null!;
         public static ConfigEntry<bool> LogDropYields { get; private set; } = null!;
-        public static ConfigEntry<bool> AugaIntegrationEnabled { get; private set; } = null!;
-        public static ConfigEntry<bool> AugaPlayerStatsTabEnabled { get; private set; } = null!;
-        public static ConfigEntry<bool> ShowStatsInAugaCompendium { get; private set; } = null!;
         public static ConfigEntry<bool> DossiersInCompendiumEnabled { get; private set; } = null!;
         public static ConfigEntry<bool> DossiersRequireTrophy { get; private set; } = null!;
-        public static ConfigEntry<bool> EnrichAugaBestiary { get; private set; } = null!;
 
         // 10 - VikingHub UI
         public static ConfigEntry<HubThemePreset> HubTheme { get; private set; } = null!;
@@ -351,6 +359,57 @@ namespace VikingLib.Configuration
                 legacySections: "4 - Character Stats"
             );
 
+            StaminaRegenPreset = ConfigHelper.Bind(
+                config,
+                "04 - Character Stats",
+                "StaminaRegenMode",
+                StaminaRegenMode.Vanilla,
+                "Stamina regeneration profile. Vanilla: (6.0 pts/s, 1.0x low-stamina bonus, 1.0s lockout). Flat: (9.0 pts/s, 0.0x low-stamina bonus, 1.0s lockout). AlwaysOn: (3.0 pts/s, 0.0x low-stamina bonus, 0.0s lockout). Custom: uses StaminaRegenBase, StaminaRegenLowMultiplier, and StaminaRegenLockoutDelay.",
+                orphanedEntries,
+                ref migratedAny,
+                order: 61,
+                isAdminOnly: true
+            );
+
+            StaminaRegenBase = ConfigHelper.Bind(
+                config,
+                "04 - Character Stats",
+                "StaminaRegenBase",
+                6.0f,
+                "Base stamina regeneration rate in pts/s (used when StaminaRegenMode = Custom; vanilla is 6.0 pts/s).",
+                orphanedEntries,
+                ref migratedAny,
+                order: 60,
+                acceptableValues: new AcceptableValueRange<float>(1.0f, 30.0f),
+                isAdminOnly: true
+            );
+
+            StaminaRegenLowMultiplier = ConfigHelper.Bind(
+                config,
+                "04 - Character Stats",
+                "StaminaRegenLowMultiplier",
+                1.0f,
+                "Extra stamina regeneration multiplier when stamina is empty (x; used when StaminaRegenMode = Custom). 0.0 = flat regen at all stamina levels; 1.0 = vanilla 2x regen at 0% stamina.",
+                orphanedEntries,
+                ref migratedAny,
+                order: 59,
+                acceptableValues: new AcceptableValueRange<float>(0.0f, 3.0f),
+                isAdminOnly: true
+            );
+
+            StaminaRegenLockoutDelay = ConfigHelper.Bind(
+                config,
+                "04 - Character Stats",
+                "StaminaRegenLockoutDelay",
+                1.0f,
+                "Lockout delay in seconds after spending stamina before regeneration resumes (s; used when StaminaRegenMode = Custom). 0.0 = always ticks with no lockout; 1.0 = vanilla.",
+                orphanedEntries,
+                ref migratedAny,
+                order: 58,
+                acceptableValues: new AcceptableValueRange<float>(0.0f, 5.0f),
+                isAdminOnly: true
+            );
+
             StaggerOverhaulEnabled = ConfigHelper.Bind(
                 config,
                 "05 - Stagger & Physical Triad",
@@ -636,48 +695,9 @@ namespace VikingLib.Configuration
                 legacySections: "5 - Stagger & Physical Triad"
             );
 
-            AugaIntegrationEnabled = ConfigHelper.Bind(
-                config,
-                "09 - UI & Auga Integration",
-                "AugaIntegrationEnabled",
-                true,
-                "Master switch for Project Auga UI integration. Automatically adapts character stats and dossiers into Auga's layout when Auga is present.",
-                orphanedEntries,
-                ref migratedAny,
-                order: 30,
-                isAdminOnly: false,
-                legacySections: "9 - UI & Auga Integration"
-            );
-
-            AugaPlayerStatsTabEnabled = ConfigHelper.Bind(
-                config,
-                "09 - UI & Auga Integration",
-                "AugaPlayerStatsTabEnabled",
-                true,
-                "Inject an extended character stats tab directly into Auga's Player/Inventory panel.",
-                orphanedEntries,
-                ref migratedAny,
-                order: 29,
-                isAdminOnly: false,
-                legacySections: "9 - UI & Auga Integration"
-            );
-
-            ShowStatsInAugaCompendium = ConfigHelper.Bind(
-                config,
-                "09 - UI & Auga Integration",
-                "ShowStatsInAugaCompendium",
-                false,
-                "Whether to also keep the raw Character Stats topic in Auga's Compendium alongside the Player panel tab. False keeps Auga's Compendium clean for dossiers and lore.",
-                orphanedEntries,
-                ref migratedAny,
-                order: 27,
-                isAdminOnly: false,
-                legacySections: "9 - UI & Auga Integration"
-            );
-
             DossiersInCompendiumEnabled = ConfigHelper.Bind(
                 config,
-                "09 - UI & Auga Integration",
+                "09 - UI & Compendium",
                 "DossiersInCompendiumEnabled",
                 true,
                 "Integrate Creature Combat Dossiers into the Compendium topics list.",
@@ -685,12 +705,12 @@ namespace VikingLib.Configuration
                 ref migratedAny,
                 order: 26,
                 isAdminOnly: false,
-                legacySections: "9 - UI & Auga Integration"
+                legacySections: "9 - UI & Auga Integration,09 - UI & Auga Integration"
             );
 
             DossiersRequireTrophy = ConfigHelper.Bind(
                 config,
-                "09 - UI & Auga Integration",
+                "09 - UI & Compendium",
                 "DossiersRequireTrophy",
                 true,
                 "If true, creature dossiers only unlock in the Compendium once the player has acquired that creature's trophy or slain it. False reveals all creature dossiers immediately.",
@@ -698,20 +718,7 @@ namespace VikingLib.Configuration
                 ref migratedAny,
                 order: 25,
                 isAdminOnly: false,
-                legacySections: "9 - UI & Auga Integration"
-            );
-
-            EnrichAugaBestiary = ConfigHelper.Bind(
-                config,
-                "09 - UI & Auga Integration",
-                "EnrichAugaBestiary",
-                true,
-                "Enrich Auga's Bestiary stat cards with VikingLib poise thresholds, stagger recovery timers, cleave resistance, and body armor data.",
-                orphanedEntries,
-                ref migratedAny,
-                order: 24,
-                isAdminOnly: false,
-                legacySections: "9 - UI & Auga Integration"
+                legacySections: "9 - UI & Auga Integration,09 - UI & Auga Integration"
             );
 
             HubTheme = ConfigHelper.Bind(

@@ -609,7 +609,13 @@ namespace VikingLib.Stats
             CharacterStatType.ElementalMagicEitrEfficiency or
             CharacterStatType.BloodMagicHealthEfficiency or
             CharacterStatType.BloodMagicEitrEfficiency or
-            CharacterStatType.HomeToolsEfficiency => true,
+            CharacterStatType.HomeToolsEfficiency or
+            CharacterStatType.DurabilityEfficiency or
+            CharacterStatType.CartWeightEfficiency or
+            CharacterStatType.ArmorEfficiency or
+            CharacterStatType.BluntArmorEfficiency or
+            CharacterStatType.SlashArmorEfficiency or
+            CharacterStatType.PierceArmorEfficiency => true,
             _ => false
         };
 
@@ -938,10 +944,11 @@ namespace VikingLib.Stats
                 case CharacterStatType.StaminaRegen:
                     if (player != null)
                     {
+                        GetEffectiveStaminaRegenProfile(player, out float baseRegen, out float lowMult, out _);
+                        if (lowMult <= 0.0001f) return baseRegen;
                         float maxStam = Mathf.Max(1f, player.GetMaxStamina());
                         float curStam = player.GetStamina();
-                        float dynamic = player.m_staminaRegen + (1f - (curStam / maxStam)) * player.m_staminaRegen * player.m_staminaRegenTimeMultiplier;
-                        return dynamic;
+                        return baseRegen + (1f - (curStam / maxStam)) * baseRegen * lowMult;
                     }
                     return 0f;
 
@@ -959,7 +966,12 @@ namespace VikingLib.Stats
                     return player != null ? Configuration.ModConfig.HealthRegenCombatDelay.Value : 0f;
 
                 case CharacterStatType.StaminaRegenDelay:
-                    return player != null ? player.m_staminaRegenDelay : 0f;
+                    if (player != null)
+                    {
+                        GetEffectiveStaminaRegenProfile(player, out _, out _, out float lockoutDelay);
+                        return lockoutDelay;
+                    }
+                    return 0f;
 
                 // --- Locomotion & Physics (Base height 1.7m; speeds in m/s or multiplier 1.0x) ---
                 case CharacterStatType.JumpHeight:
@@ -1147,6 +1159,61 @@ namespace VikingLib.Stats
 
                 default:
                     return 0f;
+            }
+        }
+
+        /// <summary>
+        /// Resolves the active stamina regeneration tuple <c>(baseRegen, lowStaminaMultiplier, lockoutDelay)</c>
+        /// from <see cref="Configuration.ModConfig.StaminaRegenPreset"/> while seamlessly baking in any
+        /// invisible player baseline scaling (e.g. VikingSkills' 0.90x body-skill baseline on <c>player.m_staminaRegen</c>).
+        /// </summary>
+        public static void GetEffectiveStaminaRegenProfile(
+            Player player,
+            out float baseRegen,
+            out float lowStaminaMultiplier,
+            out float lockoutDelay)
+        {
+            const float VanillaPlayerStaminaRegen = 6.0f;
+
+            var mode = Configuration.ModConfig.StaminaRegenPreset != null
+                ? Configuration.ModConfig.StaminaRegenPreset.Value
+                : Configuration.StaminaRegenMode.Vanilla;
+
+            switch (mode)
+            {
+                case Configuration.StaminaRegenMode.Flat:
+                    baseRegen = 9.0f;
+                    lowStaminaMultiplier = 0.0f;
+                    lockoutDelay = 1.0f;
+                    break;
+                case Configuration.StaminaRegenMode.AlwaysOn:
+                    baseRegen = 3.0f;
+                    lowStaminaMultiplier = 0.0f;
+                    lockoutDelay = 0.0f;
+                    break;
+                case Configuration.StaminaRegenMode.Custom:
+                    baseRegen = Configuration.ModConfig.StaminaRegenBase != null
+                        ? Configuration.ModConfig.StaminaRegenBase.Value
+                        : VanillaPlayerStaminaRegen;
+                    lowStaminaMultiplier = Configuration.ModConfig.StaminaRegenLowMultiplier != null
+                        ? Configuration.ModConfig.StaminaRegenLowMultiplier.Value
+                        : 1.0f;
+                    lockoutDelay = Configuration.ModConfig.StaminaRegenLockoutDelay != null
+                        ? Configuration.ModConfig.StaminaRegenLockoutDelay.Value
+                        : 1.0f;
+                    break;
+                default: // StaminaRegenMode.Vanilla
+                    baseRegen = VanillaPlayerStaminaRegen;
+                    lowStaminaMultiplier = player != null ? player.m_staminaRegenTimeMultiplier : 1.0f;
+                    lockoutDelay = player != null ? player.m_staminaRegenDelay : 1.0f;
+                    break;
+            }
+
+            // Preserve invisible player baseline scaling (e.g. VikingSkills' 0.90x on player.m_staminaRegen)
+            // directly in the baseline across all presets and custom tuples.
+            if (player != null && player.m_staminaRegen > 0.01f)
+            {
+                baseRegen *= player.m_staminaRegen / VanillaPlayerStaminaRegen;
             }
         }
     }

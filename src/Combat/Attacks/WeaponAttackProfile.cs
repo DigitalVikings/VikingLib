@@ -65,6 +65,13 @@ namespace VikingLib.Combat.Attacks
         public bool HasSecondary => Steps.ContainsKey("secondary");
 
         /// <summary>
+        /// True when the owning archetype injects a brand-new secondary attack onto prefabs that lack one natively
+        /// (e.g. VikingWeapons 2H Sledge Haft Jab). Used so offline previewers enforce the same HaveSecondaryAttack()
+        /// guard as runtime without special-casing family IDs.
+        /// </summary>
+        public bool AddsSecondaryToPrefab { get; set; }
+
+        /// <summary>
         /// Returns all secondary attack step keys defined in this profile in canonical execution order
         /// (e.g. ["secondary"] or ["secondary", "secondary_pounce"]).
         /// </summary>

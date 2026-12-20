@@ -78,11 +78,15 @@ namespace VikingLib.Equipment
                 EquipmentIds.Crossbow, "Crossbow", Skills.SkillType.Crossbows, EquipmentIds.Crossbow,
                 tags: new[] { EquipmentTags.TwoHanded }));
 
+            EquipmentRegistry.RegisterFamily(new ThrownWeaponArchetype(
+                EquipmentIds.ThrownWeapon, "Thrown / Bomb", Skills.SkillType.None, EquipmentIds.ThrownWeapon,
+                tags: new[] { EquipmentTags.OneHanded }));
+
             EquipmentRegistry.RegisterFamily(new MagicWeaponArchetype(
                 EquipmentIds.Staff, "Staff", Skills.SkillType.ElementalMagic, EquipmentIds.Staff,
                 Handedness.TwoHanded, tags: new[] { EquipmentTags.TwoHanded }));
 
-            // Tools
+            // Tools & Handhelds
             EquipmentRegistry.RegisterFamily(new ToolArchetype(
                 EquipmentIds.BuildTool, "Building / Terrain Tool", Skills.SkillType.None, EquipmentIds.BuildTool,
                 Handedness.OneHanded));
@@ -94,6 +98,10 @@ namespace VikingLib.Equipment
             EquipmentRegistry.RegisterFamily(new ToolArchetype(
                 EquipmentIds.FishingRod, "Fishing Rod", Skills.SkillType.Fishing, EquipmentIds.FishingRod,
                 Handedness.TwoHanded));
+
+            EquipmentRegistry.RegisterFamily(new ToolArchetype(
+                EquipmentIds.Novelty, "Light & Novelty", Skills.SkillType.None, EquipmentIds.Novelty,
+                Handedness.OneHanded));
 
             // Shields
             EquipmentRegistry.RegisterFamily(new ShieldArchetype(
@@ -121,18 +129,21 @@ namespace VikingLib.Equipment
             EquipmentRegistry.RegisterFamily(new WearableArchetype(
                 EquipmentIds.Cape, "Cape", EquipSlot.Cape, tags: new[] { EquipmentTags.SlotCape }));
 
-            EquipmentRegistry.RegisterFamily(new WearableArchetype(
-                EquipmentIds.Utility, "Utility", EquipSlot.Utility, tags: new[] { EquipmentTags.SlotUtility }));
+            EquipmentRegistry.RegisterFamily(new UtilityArchetype(
+                EquipmentIds.Utility, "Utility", tags: new[] { EquipmentTags.SlotUtility }));
 
-            EquipmentRegistry.RegisterFamily(new WearableArchetype(
-                EquipmentIds.Trinket, "Trinket", EquipSlot.Trinket, tags: new[] { EquipmentTags.SlotTrinket }));
+            EquipmentRegistry.RegisterFamily(new TrinketArchetype(
+                EquipmentIds.Trinket, "Trinket", tags: new[] { EquipmentTags.SlotTrinket }));
 
             // Non-Equippables
-            EquipmentRegistry.RegisterFamily(new ConsumableArchetype(
+            EquipmentRegistry.RegisterFamily(new FoodArchetype(
                 EquipmentIds.Food, "Food", tags: new[] { EquipmentTags.Food }));
 
-            EquipmentRegistry.RegisterFamily(new ConsumableArchetype(
+            EquipmentRegistry.RegisterFamily(new MeadArchetype(
                 EquipmentIds.Mead, "Mead / Potion", tags: new[] { EquipmentTags.Mead }));
+
+            EquipmentRegistry.RegisterFamily(new ConsumableArchetype(
+                EquipmentIds.ConsumableMisc, "Other Consumable"));
 
             EquipmentRegistry.RegisterFamily(new AmmoArchetype(
                 EquipmentIds.Arrow, "Arrow", tags: new[] { EquipmentTags.Arrow }));
@@ -140,8 +151,20 @@ namespace VikingLib.Equipment
             EquipmentRegistry.RegisterFamily(new AmmoArchetype(
                 EquipmentIds.Bolt, "Bolt", tags: new[] { EquipmentTags.Bolt }));
 
+            EquipmentRegistry.RegisterFamily(new AmmoArchetype(
+                EquipmentIds.TurretAmmo, "Turret Ammo", tags: new[] { EquipmentTags.Bolt }));
+
+            EquipmentRegistry.RegisterFamily(new ResourceArchetype(
+                EquipmentIds.FishingBait, "Fishing Bait", isStackable: true));
+
             EquipmentRegistry.RegisterFamily(new ResourceArchetype(
                 EquipmentIds.Material, "Material", isStackable: true));
+
+            EquipmentRegistry.RegisterFamily(new ResourceArchetype(
+                EquipmentIds.Husbandry, "Husbandry / Saddle", isStackable: true));
+
+            EquipmentRegistry.RegisterFamily(new ResourceArchetype(
+                EquipmentIds.KeyAndRelic, "Key / Boss Summon", isStackable: true));
 
             EquipmentRegistry.RegisterFamily(new ResourceArchetype(
                 EquipmentIds.Trophy, "Trophy", isStackable: true, tags: new[] { EquipmentTags.Trophy }));

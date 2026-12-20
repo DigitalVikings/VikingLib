@@ -37,7 +37,9 @@ namespace VikingLib.Equipment
             {
                 if (item == null) return null;
                 var arch = EquipmentRegistry.Resolve(item);
+#pragma warning disable CS0618
                 var lines = arch?.GetTooltipLines(item, player);
+#pragma warning restore CS0618
                 if (lines == null) return null;
                 var arr = lines as string[] ?? lines.ToArray();
                 return arr.Length > 0 ? arr : null;

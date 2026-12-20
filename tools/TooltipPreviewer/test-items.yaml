@@ -1,0 +1,45 @@
+# Instance-only test items (no hardcoded tooltip text or base prefab stats)
+- prefab: SwordSilver
+  quality: 4
+  durability: 185
+  crafter: Bjorn
+  skillLevel: 45
+
+- prefab: KnifeBlackmetal
+  quality: 4
+  durability: 190
+  crafter: Bjorn
+  skillLevel: 45
+
+- prefab: SwordBronze
+  quality: 2
+  durability: 110
+  crafter: Bjorn
+  skillLevel: 22
+
+- prefab: BattleaxeBlackmetal
+  quality: 3
+  durability: 160
+  skillLevel: 38
+
+- prefab: ShieldBlackmetalTower
+  quality: 3
+  durability: 240
+  skillLevel: 30
+
+- prefab: ArmorPaddedCuirass
+  quality: 4
+  durability: 920
+
+- prefab: BloodPudding
+  quality: 1
+  stack: 7
+
+- prefab: BowDraugrFang
+  quality: 4
+  durability: 140
+  skillLevel: 52
+
+- prefab: SilverOre
+  quality: 1
+  stack: 12

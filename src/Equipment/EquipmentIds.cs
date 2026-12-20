@@ -26,12 +26,14 @@ namespace VikingLib.Equipment
         // Ranged & Magic Weapons
         public const string Bow = "bow";
         public const string Crossbow = "crossbow";
+        public const string ThrownWeapon = "thrown_weapon";
         public const string Staff = "staff";
 
-        // Tools
+        // Tools & Handhelds
         public const string BuildTool = "tool_build";
         public const string FarmingTool = "tool_farming";
         public const string FishingRod = "tool_fishing";
+        public const string Novelty = "tool_novelty";
 
         // Shields
         public const string Buckler = "shield_buckler";
@@ -50,9 +52,14 @@ namespace VikingLib.Equipment
         // Non-Equippables
         public const string Food = "consumable_food";
         public const string Mead = "consumable_mead";
+        public const string ConsumableMisc = "consumable_misc";
         public const string Arrow = "ammo_arrow";
         public const string Bolt = "ammo_bolt";
+        public const string TurretAmmo = "ammo_turret";
+        public const string FishingBait = "resource_fishing_bait";
         public const string Material = "resource_material";
+        public const string Husbandry = "resource_husbandry";
+        public const string KeyAndRelic = "resource_key_relic";
         public const string Trophy = "resource_trophy";
         public const string Misc = "resource_misc";
     }
@@ -85,5 +92,6 @@ namespace VikingLib.Equipment
         public const string Arrow = "arrow";
         public const string Bolt = "bolt";
         public const string Trophy = "trophy";
+        public const string Legacy = "legacy";
     }
 }

@@ -973,7 +973,7 @@ namespace VikingLib.UI.Hub.Rendering
                 var titleTmp = AddTmp(titleGo, font, theme.FontSubheading, ToUnityColor(theme.Accent), TextAlignmentOptions.Center);
                 titleTmp.text = $"<b>{node.Title!.ToUpperInvariant()}</b>";
                 titleTmp.textWrappingMode = TextWrappingModes.NoWrap;
-                titleTmp.overflowMode = TextOverflowModes.Ellipsis;
+                EnableAutoScaleDown(titleTmp, 10f);
 
                 if (!string.IsNullOrWhiteSpace(node.HeaderBadge))
                 {
@@ -1175,7 +1175,7 @@ namespace VikingLib.UI.Hub.Rendering
                 hdrLblLe.flexibleWidth = 1f;
                 var hdrLblTmp = AddTmp(hdrLblGo, font, theme.FontCaption, ToUnityColor(theme.Accent), TextAlignmentOptions.MidlineLeft);
                 hdrLblTmp.text = $"<b>{item.Label}</b>";
-                hdrLblTmp.overflowMode = TextOverflowModes.Ellipsis;
+                EnableAutoScaleDown(hdrLblTmp, 9f);
 
                 var hdrValGo = CreateRectObj("NetValue", hdrGo.transform);
                 var hdrValLe = hdrValGo.AddComponent<LayoutElement>();
@@ -1184,7 +1184,7 @@ namespace VikingLib.UI.Hub.Rendering
                 var hdrValTmp = AddTmp(hdrValGo, font, theme.FontCaption, hdrValColor, TextAlignmentOptions.MidlineRight);
                 hdrValTmp.text = $"<b>{item.Value}</b>";
                 hdrValTmp.textWrappingMode = TextWrappingModes.NoWrap;
-                hdrValTmp.overflowMode = TextOverflowModes.Ellipsis;
+                EnableAutoScaleDown(hdrValTmp, 9f);
 
                 RenderBreakdownEntries(stripGo.transform, item.Breakdown, theme, font, leftPadding: 10);
             }
@@ -1279,7 +1279,7 @@ namespace VikingLib.UI.Hub.Rendering
             lblLe.flexibleWidth = 1f;
             var lblTmp = AddTmp(lblGo, font, theme.FontBody, labelColor, TextAlignmentOptions.MidlineLeft);
             lblTmp.text = node.Label;
-            lblTmp.overflowMode = TextOverflowModes.Ellipsis;
+            EnableAutoScaleDown(lblTmp, 9f);
 
             // Optional single-source attribution
             if (!string.IsNullOrWhiteSpace(node.SingleSource))
@@ -1290,7 +1290,7 @@ namespace VikingLib.UI.Hub.Rendering
                 var srcTmp = AddTmp(srcGo, font, theme.FontCaption, ToUnityColor(theme.TextMuted), TextAlignmentOptions.MidlineRight);
                 srcTmp.text = $"[{node.SingleSource}]";
                 srcTmp.textWrappingMode = TextWrappingModes.NoWrap;
-                srcTmp.overflowMode = TextOverflowModes.Ellipsis;
+                EnableAutoScaleDown(srcTmp, 8f);
             }
 
             // Right-aligned tabular value
@@ -1302,7 +1302,7 @@ namespace VikingLib.UI.Hub.Rendering
             var valTmp = AddTmp(valGo, font, theme.FontBody, valColor, TextAlignmentOptions.MidlineRight);
             valTmp.text = $"<b>{fullValue}</b>";
             valTmp.textWrappingMode = TextWrappingModes.NoWrap;
-            valTmp.overflowMode = TextOverflowModes.Ellipsis;
+            EnableAutoScaleDown(valTmp, 9f);
 
             // Expanded breakdown rows (clean indented rows without tree glyphs)
             if (node.IsExpanded && hasBreakdown && node.Breakdown != null)
@@ -1343,7 +1343,7 @@ namespace VikingLib.UI.Hub.Rendering
                 subLblLe.flexibleWidth = 1f;
                 var subLblTmp = AddTmp(subLblGo, font, theme.FontCaption, ToUnityColor(theme.TextMuted), TextAlignmentOptions.MidlineLeft);
                 subLblTmp.text = source;
-                subLblTmp.overflowMode = TextOverflowModes.Ellipsis;
+                EnableAutoScaleDown(subLblTmp, 8f);
 
                 if (!string.IsNullOrEmpty(val))
                 {
@@ -1354,7 +1354,7 @@ namespace VikingLib.UI.Hub.Rendering
                     var subValTmp = AddTmp(subValGo, font, theme.FontCaption, subColor, TextAlignmentOptions.MidlineRight);
                     subValTmp.text = val;
                     subValTmp.textWrappingMode = TextWrappingModes.NoWrap;
-                    subValTmp.overflowMode = TextOverflowModes.Ellipsis;
+                    EnableAutoScaleDown(subValTmp, 8f);
                 }
             }
         }
@@ -1440,7 +1440,7 @@ namespace VikingLib.UI.Hub.Rendering
                 Color lblColor = isClickable ? ToUnityColor(theme.Accent) : ToUnityColor(theme.TextPrimary);
                 var lblTmp = AddTmp(lblGo, font, theme.FontCaption, lblColor, TextAlignmentOptions.MidlineLeft);
                 lblTmp.text = node.Label ?? string.Empty;
-                lblTmp.overflowMode = TextOverflowModes.Ellipsis;
+                EnableAutoScaleDown(lblTmp, 8f);
 
                 var valGo = CreateRectObj("ValueText", topRow.transform);
                 var valLe = valGo.AddComponent<LayoutElement>();
@@ -1448,7 +1448,7 @@ namespace VikingLib.UI.Hub.Rendering
                 var valTmp = AddTmp(valGo, font, theme.FontCaption, ToUnityColor(theme.TextMuted), TextAlignmentOptions.MidlineRight);
                 valTmp.text = node.ValueText ?? $"{node.Value:F0}/{node.Max:F0}";
                 valTmp.textWrappingMode = TextWrappingModes.NoWrap;
-                valTmp.overflowMode = TextOverflowModes.Ellipsis;
+                EnableAutoScaleDown(valTmp, 8f);
             }
 
             if (node.IsExpanded && hasBreakdown && node.Breakdown != null)
@@ -1748,7 +1748,7 @@ namespace VikingLib.UI.Hub.Rendering
             var titleTmp = AddTmp(titleGo, font, theme.FontBody, titleColor, TextAlignmentOptions.MidlineLeft);
             titleTmp.text = $"<b>{node.Title}</b>";
             titleTmp.textWrappingMode = TextWrappingModes.NoWrap;
-            titleTmp.overflowMode = TextOverflowModes.Ellipsis;
+            EnableAutoScaleDown(titleTmp, 9f);
 
             if (!string.IsNullOrWhiteSpace(node.AlertBadge))
             {
@@ -2156,6 +2156,14 @@ namespace VikingLib.UI.Hub.Rendering
             rt.anchorMax = Vector2.one;
             rt.offsetMin = new Vector2(left, bottom);
             rt.offsetMax = new Vector2(-right, -top);
+        }
+
+        private static void EnableAutoScaleDown(TMP_Text tmp, float minSize = 9f)
+        {
+            tmp.overflowMode = TextOverflowModes.Truncate;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMax = tmp.fontSize;
+            tmp.fontSizeMin = Mathf.Min(minSize, tmp.fontSize);
         }
     }
 }

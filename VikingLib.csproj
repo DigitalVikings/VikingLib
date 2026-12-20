@@ -13,11 +13,11 @@
     <LangVersion>11</LangVersion>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <DefineConstants>$(DefineConstants);API;AUGA_API_INTERNAL</DefineConstants>
     <NoWarn>$(NoWarn);MSB3277;1591</NoWarn>
 
     <Description>Modular combat mechanics, canonical status effects, and damage calculation framework for Valheim.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tools\**</DefaultItemExcludes>
     <!-- Default game path if not defined in Environment.props -->
     <ValheimPath Condition="'$(ValheimPath)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Valheim</ValheimPath>
     <ValheimManagedPath>$(ValheimPath)\valheim_Data\Managed</ValheimManagedPath>

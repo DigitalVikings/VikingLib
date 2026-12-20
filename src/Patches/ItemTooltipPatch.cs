@@ -1,23 +1,86 @@
+#nullable enable
 using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.UI;
 using VikingLib.Configuration;
-using VikingLib.Stats;
 using VikingLib.UI.Tooltip;
+using VikingLib.UI.Tooltip.Model;
 
 namespace VikingLib.Patches
 {
     /// <summary>
-    /// Harmony patches intercepting weapon tooltip generation to display practical,
-    /// modifier-pipeline-evaluated damage ranges instead of vanilla's theoretical numbers.
+    /// Native <see cref="UITooltip"/> integration for the Wood &amp; Bronze uGUI tooltip system,
+    /// plus rich-text fallback routing on <see cref="ItemDrop.ItemData.GetTooltip(int)"/>.
     /// </summary>
     [HarmonyPatch]
     public static class ItemTooltipPatch
     {
+        private sealed class TooltipTargetBinding
+        {
+            public ItemDrop.ItemData? Item;
+            public int? StackOverride;
+            public int? QualityOverride;
+            public string? TooltipOverride;
+        }
+
+        private const string CustomPanelName = "VikingTooltipPanel";
+
+        private static readonly ConditionalWeakTable<UITooltip, TooltipTargetBinding> _bindings = new();
+        private static readonly UnityTooltipRenderer _renderer = new();
+        private static readonly FieldInfo? _tooltipField = AccessTools.Field(typeof(UITooltip), "m_tooltip");
+        private static readonly FieldInfo? _currentField = AccessTools.Field(typeof(UITooltip), "m_current");
+        private static readonly FieldInfo? _selectedRecipeField = AccessTools.Field(typeof(InventoryGui), "m_selectedRecipe");
+        private static readonly PropertyInfo? _pairRecipeProp = _selectedRecipeField?.FieldType.GetProperty("Recipe", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly FieldInfo? _pairRecipeField = _selectedRecipeField?.FieldType.GetField("Recipe", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly PropertyInfo? _pairItemProp = _selectedRecipeField?.FieldType.GetProperty("ItemData", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly FieldInfo? _pairItemField = _selectedRecipeField?.FieldType.GetField("ItemData", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        private static GameObject? GetActiveTooltipObject() => _tooltipField?.GetValue(null) as GameObject;
+        private static UITooltip? GetCurrentTooltipTarget() => _currentField?.GetValue(null) as UITooltip;
+
+        private static void BindTarget(
+            UITooltip? tooltip,
+            ItemDrop.ItemData? item,
+            int? stackOverride = null,
+            int? qualityOverride = null,
+            string? tooltipOverride = null)
+        {
+            if (tooltip == null) return;
+            if (item == null && string.IsNullOrEmpty(tooltipOverride))
+            {
+                _bindings.Remove(tooltip);
+                return;
+            }
+
+            if (!_bindings.TryGetValue(tooltip, out var binding))
+            {
+                binding = new TooltipTargetBinding();
+                _bindings.Add(tooltip, binding);
+            }
+
+            binding.Item = item;
+            binding.StackOverride = stackOverride;
+            binding.QualityOverride = qualityOverride;
+            binding.TooltipOverride = tooltipOverride;
+        }
+
+        private static void ClearTarget(UITooltip? tooltip)
+        {
+            if (tooltip != null)
+            {
+                _bindings.Remove(tooltip);
+            }
+        }
+
         [HarmonyPatch(typeof(ItemDrop.ItemData), nameof(ItemDrop.ItemData.GetTooltip),
             new Type[] { typeof(ItemDrop.ItemData), typeof(int), typeof(bool), typeof(float), typeof(int), typeof(bool) })]
         [HarmonyPrefix]
         public static bool PrefixGetTooltip(
+            bool __runOriginal,
             ItemDrop.ItemData item,
             int qualityLevel,
             bool crafting,
@@ -26,125 +89,129 @@ namespace VikingLib.Patches
             bool appending,
             ref string __result)
         {
-            if (ModConfig.ModEnabled.Value && ModConfig.CustomTooltipEnabled.Value && item != null)
+            if (!__runOriginal) return true;
+            if (!ModConfig.ModEnabled.Value || !ModConfig.CustomTooltipEnabled.Value || item?.m_shared == null)
             {
-                ItemTooltipContext.Current = new ItemTooltipContext(item, qualityLevel, crafting, worldLevel, Player.m_localPlayer);
-
-                // When Project Auga is loaded, Auga handles its own UI tooltips via ComplexTooltip.
-                // Auga calls item.GetTooltip(-1) internally to parse extra mod descriptions;
-                // deferring to vanilla avoids polluting Auga's parser with formatted VikingLib matrix strings.
-                if (global::Auga.API.IsLoaded())
-                {
-                    return true;
-                }
-
-                if (TooltipEngine.IsWeaponOrTool(item))
-                {
-                    __result = TooltipEngine.FormatFullTooltip(item, qualityLevel, crafting, worldLevel);
-                    return false; // Skip vanilla format completely for weapons!
-                }
+                return true;
             }
 
-            return true;
+            bool isExtended = TooltipEngine.IsExpanded();
+            int? stack = stackOverride >= 0 ? stackOverride : null;
+            int? quality = qualityLevel > 0 ? qualityLevel : null;
+
+            TooltipDocument? doc = TooltipDocumentPipeline.BuildDocument(item, Player.m_localPlayer, isExtended, stack, quality);
+            if (doc == null) return true;
+
+            __result = RichTextFormatter.Format(doc, isExtended);
+            return false;
         }
 
-        [HarmonyPatch(typeof(ItemDrop.ItemData), nameof(ItemDrop.ItemData.GetTooltip),
-            new Type[] { typeof(ItemDrop.ItemData), typeof(int), typeof(bool), typeof(float), typeof(int), typeof(bool) })]
+        [HarmonyPatch(typeof(InventoryGrid), "CreateItemTooltip")]
         [HarmonyPostfix]
-        public static void PostfixGetTooltip(ItemDrop.ItemData item, ref string __result)
+        public static void PostfixCreateItemTooltip(ItemDrop.ItemData item, UITooltip tooltip)
         {
-            ItemTooltipContext.Current = null;
+            BindTarget(tooltip, item);
+        }
 
-            if (item?.m_shared != null && (item.m_shared.m_food > 0f || item.m_shared.m_foodStamina > 0f || item.m_shared.m_foodEitr > 0f))
+        [HarmonyPatch(typeof(InventoryGrid), "UpdateGui")]
+        [HarmonyPostfix]
+        public static void PostfixInventoryGridUpdateGui(List<InventoryElement> ___m_elements)
+        {
+            if (___m_elements == null) return;
+            for (int i = 0; i < ___m_elements.Count; i++)
             {
-                if (ModConfig.ModEnabled.Value && FoodModifierRegistry.HasModifiers && !string.IsNullOrEmpty(__result))
+                var elem = ___m_elements[i];
+                if (elem != null && !elem.m_used)
                 {
-                    FoodModifierRegistry.EvaluateBaseValues(item, out float modHp, out float modStam, out float modEitr, out float modRegen);
-                    ReplaceFoodStatLine(ref __result, "$item_food_health", "#ff8080ff", item.m_shared.m_food, modHp);
-                    ReplaceFoodStatLine(ref __result, "$item_food_stamina", "#ffff80ff", item.m_shared.m_foodStamina, modStam);
-                    ReplaceFoodStatLine(ref __result, "$item_food_eitr", "#9090ffff", item.m_shared.m_foodEitr, modEitr);
-                    ReplaceFoodStatLine(ref __result, "$item_food_regen", "orange", item.m_shared.m_foodRegen, modRegen, " hp/tick");
+                    ClearTarget(elem.m_tooltip);
                 }
-
-                var player = Player.m_localPlayer;
-                if (player != null && ModConfig.ModEnabled.Value && ModConfig.EnableCharacterStats.Value && !string.IsNullOrEmpty(__result))
-                {
-                    float mult = CharacterStatManager.GetStat(player, CharacterStatType.FoodDurationMultiplier);
-                    if (Mathf.Abs(mult - 1f) > 0.001f)
-                    {
-                        float baseTime = item.m_shared.m_foodBurnTime;
-                        float effectiveTime = baseTime * mult;
-                        string baseStr = ItemDrop.ItemData.GetDurationString(baseTime);
-                        string effectiveStr = ItemDrop.ItemData.GetDurationString(effectiveTime);
-
-                        string oldLine1 = $"$item_food_duration: <color=orange>{baseStr}</color>";
-                        string newLine1 = $"$item_food_duration: <color=yellow>{effectiveStr}</color>";
-                        if (mult > 1.0f)
-                        {
-                            string bonusStr = ItemDrop.ItemData.GetDurationString(effectiveTime - baseTime);
-                            newLine1 += $" (<color=#1B9B37>+{bonusStr}</color>)";
-                        }
-
-                        if (__result.Contains(oldLine1))
-                        {
-                            __result = __result.Replace(oldLine1, newLine1);
-                        }
-                        else
-                        {
-                            string localizedToken = Localization.instance != null ? Localization.instance.Localize("$item_food_duration") : "Duration";
-                            string oldLine2 = $"{localizedToken}: <color=orange>{baseStr}</color>";
-                            string newLine2 = $"{localizedToken}: <color=yellow>{effectiveStr}</color>";
-                            if (mult > 1.0f)
-                            {
-                                string bonusStr = ItemDrop.ItemData.GetDurationString(effectiveTime - baseTime);
-                                newLine2 += $" (<color=#1B9B37>+{bonusStr}</color>)";
-                            }
-                            __result = __result.Replace(oldLine2, newLine2);
-                        }
-                    }
-                }
-            }
-
-            if (item?.m_shared != null && item.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield &&
-                ModConfig.ModEnabled.Value && ModConfig.ShieldPoiseRetaliationEnabled.Value && !string.IsNullOrEmpty(__result))
-            {
-                var player = Player.m_localPlayer;
-                float skillFactor = player != null ? player.GetSkillFactor(Skills.SkillType.Blocking) : 0f;
-                float blockPower = item.GetBlockPower(item.m_quality, skillFactor);
-                float ratio = Combat.Stagger.StaggerManager.GetShieldPoiseMultiplier(item, isParry: false);
-                float blockPoise = blockPower * ratio;
-
-                bool isTower = item.m_shared.m_timedBlockBonus <= 1.01f;
-                string poiseLines = $"\n$item_blockarmor (poise): <color=#F59E0B>{blockPoise:0}</color>";
-
-                if (!isTower && item.m_shared.m_timedBlockBonus > 1.0f)
-                {
-                    float parryMult = item.m_shared.m_timedBlockBonus;
-                    float statMult = player != null ? CharacterStatManager.GetStat(player, CharacterStatType.ParryPoiseMultiplier) : 1f;
-                    float configParryMult = Combat.Stagger.StaggerManager.GetShieldPoiseMultiplier(item, isParry: true);
-                    float parryPoise = blockPower * parryMult * statMult * configParryMult;
-                    poiseLines += $"\n$item_parrybonus (poise): <color=#F59E0B>{parryPoise:0}</color>";
-                }
-
-                __result += poiseLines;
             }
         }
 
-        [HarmonyPatch(typeof(HitData.DamageTypes), nameof(HitData.DamageTypes.GetTooltipString), new Type[] { typeof(Skills.SkillType) })]
-        [HarmonyPrefix]
-        public static bool PrefixDamageGetTooltipString(HitData.DamageTypes __instance, Skills.SkillType skillType, ref string __result)
+        [HarmonyPatch(typeof(StoreGui), "FillList")]
+        [HarmonyPostfix]
+        public static void PostfixStoreGuiFillList(List<GameObject> ___m_itemList, Trader ___m_trader)
         {
-            if (!ModConfig.ModEnabled.Value || !ModConfig.CustomTooltipEnabled.Value)
-            {
-                return true; // Defer to vanilla format
-            }
+            if (___m_itemList == null || ___m_trader == null) return;
+            List<Trader.TradeItem>? availableItems = ___m_trader.GetAvailableItems();
+            if (availableItems == null) return;
 
-            __result = TooltipEngine.FormatDamageTooltip(ItemTooltipContext.Current, __instance, skillType);
-            return false; // Skip vanilla format
+            int count = Math.Min(availableItems.Count, ___m_itemList.Count);
+            for (int i = 0; i < count; i++)
+            {
+                GameObject rowGo = ___m_itemList[i];
+                if (rowGo == null) continue;
+                UITooltip? tooltip = rowGo.GetComponent<UITooltip>();
+                if (tooltip == null) continue;
+
+                Trader.TradeItem tradeItem = availableItems[i];
+                if (tradeItem == null)
+                {
+                    ClearTarget(tooltip);
+                    continue;
+                }
+
+                ItemDrop.ItemData? itemData = tradeItem.m_prefab != null ? tradeItem.m_prefab.m_itemData : null;
+                int? stack = tradeItem.m_stack > 1 ? tradeItem.m_stack : null;
+                string? tooltipOverride = !string.IsNullOrEmpty(tradeItem.m_tooltip) ? tradeItem.m_tooltip : null;
+                BindTarget(tooltip, itemData, stackOverride: stack, tooltipOverride: tooltipOverride);
+            }
+        }
+
+        [HarmonyPatch(typeof(UITooltip), nameof(UITooltip.Set),
+            new Type[] { typeof(string), typeof(string), typeof(RectTransform), typeof(Vector2) })]
+        [HarmonyPostfix]
+        public static void PostfixUITooltipSet(UITooltip __instance, string topic, string text)
+        {
+            if (string.IsNullOrEmpty(topic) && string.IsNullOrEmpty(text))
+            {
+                ClearTarget(__instance);
+            }
+            else if (GetCurrentTooltipTarget() == __instance && GetActiveTooltipObject() != null)
+            {
+                ApplyCustomTooltipPanel(__instance);
+            }
+        }
+
+        [HarmonyPatch(typeof(UITooltip), nameof(UITooltip.OnHoverStart))]
+        [HarmonyPostfix]
+        public static void PostfixUITooltipOnHoverStart(UITooltip __instance)
+        {
+            if (__instance == null) return;
+            if (string.IsNullOrEmpty(__instance.m_text) && string.IsNullOrEmpty(__instance.m_topic)) return;
+            if (GetCurrentTooltipTarget() != __instance) return;
+
+            ApplyCustomTooltipPanel(__instance);
+        }
+
+        [HarmonyPatch(typeof(UITooltip), "LateUpdate")]
+        [HarmonyPrefix]
+        public static void PrefixUITooltipLateUpdate(UITooltip __instance, out bool __state)
+        {
+            GameObject? tooltipGo = GetActiveTooltipObject();
+            __state = tooltipGo != null && !tooltipGo.activeSelf && GetCurrentTooltipTarget() == __instance;
+        }
+
+        [HarmonyPatch(typeof(UITooltip), "LateUpdate")]
+        [HarmonyPostfix]
+        public static void PostfixUITooltipLateUpdate(UITooltip __instance, bool __state)
+        {
+            if (!__state) return;
+
+            GameObject? tooltipGo = GetActiveTooltipObject();
+            if (tooltipGo == null || !tooltipGo.activeSelf || tooltipGo.transform.childCount == 0) return;
+
+            Transform firstChild = tooltipGo.transform.GetChild(0);
+            if (firstChild != null && string.Equals(firstChild.name, CustomPanelName, StringComparison.Ordinal) &&
+                firstChild is RectTransform panelRect)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
+                Utils.ClampUIToScreen(panelRect);
+            }
         }
 
         /// <summary>
-        /// Instantly refreshes the inventory tooltip when the player presses or releases the expand key.
+        /// Instantly refreshes the active tooltip when the player presses or releases the expand key.
         /// </summary>
         [HarmonyPatch(typeof(InventoryGui), "Update")]
         [HarmonyPostfix]
@@ -152,11 +219,10 @@ namespace VikingLib.Patches
         {
             if (!ModConfig.ModEnabled.Value || !ModConfig.CustomTooltipEnabled.Value) return;
 
-            var expandKey = ModConfig.TooltipExpandKey.Value;
+            KeyCode expandKey = ModConfig.TooltipExpandKey.Value;
             bool isShift = expandKey == KeyCode.LeftShift || expandKey == KeyCode.RightShift;
 
             bool triggered = false;
-
             if (Input.GetKeyDown(expandKey) || (isShift && (Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift))))
             {
                 if (ModConfig.TooltipExpandBehavior.Value == TooltipExpandBehavior.Toggle)
@@ -184,24 +250,14 @@ namespace VikingLib.Patches
                     __instance.ContainerGrid.UpdateInventory(__instance.ContainerGrid.GetInventory(), Player.m_localPlayer, null);
                 }
 
-                if (global::Auga.API.IsLoaded())
+                UITooltip? current = GetCurrentTooltipTarget();
+                if (current != null && GetActiveTooltipObject() != null)
                 {
-                    VikingLib.UI.Auga.AugaTooltipAdapter.RefreshActiveTooltip();
-                }
-                else
-                {
-                    var current = AccessTools.Field(typeof(UITooltip), "m_current")?.GetValue(null) as UITooltip;
-                    if (current != null)
-                    {
-                        AccessTools.Method(typeof(UITooltip), "UpdateTextElements")?.Invoke(current, null);
-                    }
+                    ApplyCustomTooltipPanel(current);
                 }
             }
         }
 
-        /// <summary>
-        /// Resets the toggle state whenever the inventory is closed.
-        /// </summary>
         [HarmonyPatch(typeof(InventoryGui), nameof(InventoryGui.Hide))]
         [HarmonyPostfix]
         public static void PostfixInventoryGuiHide()
@@ -209,42 +265,91 @@ namespace VikingLib.Patches
             ModConfig.IsTooltipToggleActive = false;
         }
 
-        private static void ReplaceFoodStatLine(
-            ref string tooltip,
-            string token,
-            string colorTag,
-            float vanillaValue,
-            float modifiedValue,
-            string suffix = "")
+        [HarmonyPatch(typeof(InventoryGui), "UpdateRecipe")]
+        [HarmonyPostfix]
+        public static void PostfixInventoryGuiUpdateRecipe(
+            InventoryGui __instance,
+            Player player,
+            int ___m_selectedVariant,
+            bool ___m_touchMultiCrafting)
         {
-            if (vanillaValue <= 0f || Mathf.Abs(modifiedValue - vanillaValue) <= 0.01f) return;
-
-            string modifiedStr = FormatFoodValue(modifiedValue);
-            string oldTokenLine = $"{token}: <color={colorTag}>{vanillaValue}{suffix}</color>";
-            string newTokenLine = $"{token}: <color={colorTag}>{modifiedStr}{suffix}</color>";
-
-            if (tooltip.Contains(oldTokenLine))
+            if (__instance == null || !ModConfig.ModEnabled.Value || !ModConfig.CustomTooltipEnabled.Value)
             {
-                tooltip = tooltip.Replace(oldTokenLine, newTokenLine);
                 return;
             }
 
-            if (Localization.instance != null)
-            {
-                string localizedToken = Localization.instance.Localize(token);
-                string oldLocLine = $"{localizedToken}: <color={colorTag}>{vanillaValue}{suffix}</color>";
-                string newLocLine = $"{localizedToken}: <color={colorTag}>{modifiedStr}{suffix}</color>";
-                if (tooltip.Contains(oldLocLine))
-                {
-                    tooltip = tooltip.Replace(oldLocLine, newLocLine);
-                }
-            }
+            object? selectedPair = _selectedRecipeField?.GetValue(__instance);
+            Recipe? recipe = selectedPair != null
+                ? (_pairRecipeProp?.GetValue(selectedPair) as Recipe ?? _pairRecipeField?.GetValue(selectedPair) as Recipe)
+                : null;
+            ItemDrop.ItemData? upgradeItem = selectedPair != null
+                ? (_pairItemProp?.GetValue(selectedPair) as ItemDrop.ItemData ?? _pairItemField?.GetValue(selectedPair) as ItemDrop.ItemData)
+                : null;
+
+            int targetQuality = upgradeItem == null ? 1 : upgradeItem.m_quality + 1;
+            bool multiCraft = upgradeItem == null && (ZInput.GetButton("AltPlace") || ZInput.GetButton("JoyLStick") || ___m_touchMultiCrafting);
+            int craftMult = multiCraft ? Math.Max(1, __instance.m_multiCraftAmount) : 1;
+            int craftAmount = recipe != null ? Math.Max(1, recipe.m_amount * craftMult) : 1;
+            int variant = upgradeItem?.m_variant ?? ___m_selectedVariant;
+            bool isExtended = TooltipEngine.IsExpanded();
+
+            CraftingPanelController.UpdateCraftingPanel(
+                __instance,
+                _renderer,
+                player,
+                recipe,
+                upgradeItem,
+                targetQuality,
+                craftAmount,
+                variant,
+                isExtended);
         }
 
-        internal static string FormatFoodValue(float value)
+        private static void ApplyCustomTooltipPanel(UITooltip target)
         {
-            float rounded = Mathf.Round(value);
-            return Mathf.Abs(value - rounded) < 0.05f ? rounded.ToString("0") : value.ToString("0.0");
+            GameObject? tooltipGo = GetActiveTooltipObject();
+            if (tooltipGo == null) return;
+
+            // Remove any prior custom panel and restore vanilla child visibility
+            for (int i = tooltipGo.transform.childCount - 1; i >= 0; i--)
+            {
+                Transform child = tooltipGo.transform.GetChild(i);
+                if (string.Equals(child.name, CustomPanelName, StringComparison.Ordinal))
+                {
+                    UnityEngine.Object.Destroy(child.gameObject);
+                }
+                else
+                {
+                    child.gameObject.SetActive(true);
+                }
+            }
+
+            if (!ModConfig.ModEnabled.Value || !ModConfig.CustomTooltipEnabled.Value) return;
+            if (!_bindings.TryGetValue(target, out TooltipTargetBinding? binding) ||
+                binding?.Item == null ||
+                !string.IsNullOrEmpty(binding.TooltipOverride))
+            {
+                return;
+            }
+
+            bool isExtended = TooltipEngine.IsExpanded();
+            TooltipDocument? doc = TooltipDocumentPipeline.BuildDocument(
+                binding.Item,
+                Player.m_localPlayer,
+                isExtended,
+                binding.StackOverride,
+                binding.QualityOverride);
+            if (doc == null) return;
+
+            for (int i = 0; i < tooltipGo.transform.childCount; i++)
+            {
+                tooltipGo.transform.GetChild(i).gameObject.SetActive(false);
+            }
+
+            RectTransform panelRect = _renderer.Render(doc, binding.Item.GetIcon(), tooltipGo.transform, isExtended);
+            panelRect.SetAsFirstSibling();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
+            Utils.ClampUIToScreen(panelRect);
         }
     }
 }

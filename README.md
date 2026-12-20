@@ -5,7 +5,7 @@
 ![Combat Dossier](https://raw.githubusercontent.com/DigitalVikings/VikingLib/main/combat_dossier.png)
 ![Staggered Target Combat](https://raw.githubusercontent.com/DigitalVikings/VikingLib/main/staggered_greyling.png)
 
-> ⚠️ **Pre-Release (v0.3.0)**: This framework is in active development. Features, internal APIs, and balance defaults may evolve between minor releases. Back up your character and world saves before testing.
+> ⚠️ **Pre-Release (v0.5.0)**: This framework is in active development. Features, internal APIs, and balance defaults may evolve between minor releases. Back up your character and world saves before testing.
 
 ---
 
@@ -23,11 +23,10 @@ VikingLib intercepts and standardizes combat math, poise, status effects, and re
   - Displays live amber poise bars and active status effect chips beneath enemy and boss health bars.
 - **Armor Mitigation & Elemental Armor Absorption**: Supports both asymptotic `LinearEHP` (`Damage = Incoming / (1 + Armor / K + Eff)`) and `VanillaPiecewise` armor formulas, alongside a configurable `ElementalArmorAbsorptionRatio` (`0.0`–`1.0`) governing how much physical body armor absorbs elemental and magic damage (Fire, Frost, Lightning, Poison, Spirit).
 - **Status Effects & Logout Persistence**: Provides a builder API for stacked, multi-slice, charged, and barrier-capable status effects. Automatically persists active temporary buffs (Forsaken powers, meads, potions, and custom VikingLib effects) across logout and reconnection via `Player.m_customData`.
-- **Combat Dossier, Hugin's Compendium & Modular Glossary Sections**:
-  - Toggle or hold `[Shift]` over weapon tooltips to inspect combo chains, chained multi-secondary attacks, decoupled bare-hand vs. fist-weapon profiles, cleave ratings, and live stamina/Eitr costs.
-  - Adds a live **Character Stats** breakdown and trophy-unlocked **Creature Combat Dossiers** into Hugin's Compendium (`TextsDialog`).
-  - Downstream mods can register dedicated custom glossary categories (`CharacterStatsGlossaryPanel.RegisterCustomCategory`) with automatic sparse pruning when empty.
-- **Project Auga Bridge**: Zero-dependency soft runtime integration that injects a scrollable **Stats** tab into Auga's Player panel, adapts VikingLib weapon tooltips, and enriches Auga's Bestiary stat cards with poise thresholds, stagger timers, cleave resistance, and body armor values.
+- **Configurable Stamina Regeneration Modes**: Choose between `Vanilla`, `Flat`, `Always On` (no recovery lockout), or `Custom` stamina regeneration presets with server-authoritative tuning.
+- **Visual Item Dossiers, Landscape Crafting Panel & VikingHub**:
+  - Replaces vanilla item tooltips and crafting/upgrade screens with wood-and-bronze visual dossiers featuring attack arc/reach radars, textured elemental damage bars, block/parry bars, food stat bars, and thrown bomb AoE details backed by a unified Valheim 1.0 item genealogy.
+  - Adds a live **Character Stats** breakdown, trophy-unlocked **Creature Combat Dossiers**, and modular downstream mod tabs inside **VikingHub** and Hugin's Compendium.
 
 ---
 

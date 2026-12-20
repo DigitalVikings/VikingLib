@@ -93,10 +93,6 @@ namespace VikingLib.UI
             // stays clean for Lore and Creature Dossiers.
             if (VikingHubRegistry.HasTab(CharacterStatsHubTab.TabId)) return;
 
-            // When Auga is active, stats are natively hosted in the Player sheet tab;
-            // skip adding raw stats to Compendium unless explicitly opted in.
-            if (global::Auga.API.IsLoaded() && !ModConfig.ShowStatsInAugaCompendium.Value) return;
-
             var player = Player.m_localPlayer;
             string text = FormatCharacterStats(player);
 
